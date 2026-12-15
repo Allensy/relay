@@ -77,3 +77,7 @@ Acceptance requires switching on capture for one integration without closing the
 3. Reproduce one root, one worker and two unmatched stops with all five adapters. Verify two counted agents and two separate events, late evidence, missing IDs, linked sessions, filters and persistence. Cover custom senders and Codex streams. Run the Node, Chromium, build, format and package checks.
 
 This supersedes the earlier requirement to display every stop as a child.
+
+## Run token usage in agent details
+
+Use each agent’s normalized usage events to show measured tokens for its latest run independently of the monitor window. Explain the dashboard calculation in a tooltip accessible by pointer, keyboard and touch. Verify resumed sessions, repeated start signals, late reports, missing and zero usage, and filter changes through the monitor.

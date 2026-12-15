@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronRight, Copy, X } from 'lucide-react'
-import { flow, windowUsage, type Agent, type Session } from './events'
+import { currentRunUsage, flow, windowUsage, type Agent, type Session } from './events'
 import { CaptureSettings } from './capture'
 import { action, UnidentifiedActivity, type Context } from './monitor'
 import { agentDuration, Sprite, StatusIcon, time, tint, ToolIcon } from './visuals'
@@ -114,6 +114,9 @@ export function AgentDetails({
       <div className="properties">
         <span>
           Turn duration<b>{agentDuration(a, ctx.now)}</b>
+        </span>
+        <span>
+          This run · tokens<b>{currentRunUsage(a, ctx.now)?.toLocaleString() ?? 'Unreported'}</b>
         </span>
         <span>
           Tokens · {ctx.span / 60000} min

@@ -164,6 +164,28 @@ export function windowUsage(agent: Agent, now: number, span: number) {
   return { samples, total }
 }
 
+// Replay the same measured increments as the dashboard, scoped to the latest run.
+export function currentRunUsage(agent: Agent, now: number) {
+  let total: number | undefined
+  let turnId: string | undefined
+  let ended = false
+  for (const e of agent.events) {
+    if (e.at > now) break
+    if (e.kind === 'started') {
+      if (ended || (turnId && e.turnId && e.turnId !== turnId)) {
+        total = undefined
+        turnId = undefined
+      }
+      turnId = e.turnId ?? turnId
+      ended = false
+    }
+    if (turnId && e.turnId && e.turnId !== turnId) continue
+    if (e.tokens !== undefined) total = (total ?? 0) + e.tokens
+    if (e.kind === 'completed' || e.kind === 'failed') ended = true
+  }
+  return total
+}
+
 function agentKey(e: AgentEvent) {
   return JSON.stringify([e.tool, e.sessionId, e.agentId])
 }

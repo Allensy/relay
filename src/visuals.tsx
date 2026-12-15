@@ -1,4 +1,4 @@
-import { type CSSProperties } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import {
   Bot,
   Check,
@@ -6,6 +6,7 @@ import {
   CircleHelp,
   CircleX,
   Coins,
+  Info,
   LoaderCircle,
   Radio,
   X,
@@ -215,6 +216,57 @@ function Sparkline({ data, id }: { data: number[]; id: string }) {
   )
 }
 
+function TokenUsageHelp() {
+  const id = useId()
+  const help = useRef<HTMLSpanElement>(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !help.current?.contains(event.target)) setOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+  return (
+    <span
+      ref={help}
+      className="token-help"
+      onPointerEnter={(e) => {
+        if (e.pointerType === 'mouse') setOpen(true)
+      }}
+      onPointerLeave={() => {
+        if (!help.current?.contains(document.activeElement)) setOpen(false)
+      }}
+    >
+      <button
+        type="button"
+        aria-label="How tokens are counted"
+        aria-describedby={open ? id : undefined}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+      >
+        <Info size={15} />
+      </button>
+      {open && (
+        <span id={id} role="tooltip">
+          Sums measured token usage across model requests for the agents and time range in this
+          view. Usage includes input and output. Repeated context counts on each request. Claude
+          Code includes cache reads and writes.
+        </span>
+      )}
+    </span>
+  )
+}
+
 export function Metrics({
   agents,
   now,
@@ -260,6 +312,7 @@ export function Metrics({
             <div>
               <Icon size={17} />
               {title}
+              {tokens && <TokenUsageHelp />}
               {tokens && reported > 0 && reported < agents.length && (
                 <small title={reported + ' of ' + agents.length + ' agents reported usage'}>
                   Partial
