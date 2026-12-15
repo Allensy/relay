@@ -689,19 +689,21 @@ nav a.active:after {
   position: absolute;
   height: 100%;
   background: color-mix(in srgb, var(--tone) 19%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--tone) 44%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 44%, var(--panel));
   border-radius: 5px;
   display: flex;
   align-items: center;
   color: var(--tone);
-  min-width: 5px;
+  min-width: 1px;
 }
 .unknown {
   color: #e4b672;
 }
 .bar.unknown {
   background: #342c22;
-  border: 1px dashed #926f3e;
+  box-shadow: none;
+  outline: 1px dashed #926f3e;
+  outline-offset: -1px;
 }
 .metric small {
   color: #e4b672;

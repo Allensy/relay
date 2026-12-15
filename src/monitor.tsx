@@ -180,15 +180,16 @@ function formatUsage(agent: Agent, ctx: Context) {
 
 function Lane({ agent, ctx, span }: { agent: Agent; ctx: Context; span: number }) {
   const { now } = ctx
-  const start = Math.max(0, Math.min(0.98, 1 - (now - agent.start) / span))
-  const end = Math.max(start + 0.015, Math.min(1, 1 - (now - (agent.end ?? now)) / span))
-  const width = end - start
+  const windowStart = now - span
+  const start = Math.max(0, Math.min(1, (agent.start - windowStart) / span))
+  const end = Math.min(1, ((agent.end ?? now) - windowStart) / span)
+  const width = Math.max(0, end - start)
   return (
     <span className="track">
       <span
         className={'bar ' + agent.status}
         title={agent.status + ' · ' + agentDuration(agent, now)}
-        style={{ left: start * 100 + '%', width: width * 100 + '%' }}
+        style={{ left: `min(${start * 100}%, calc(100% - 1px))`, width: width * 100 + '%' }}
       >
         <span className={'label ' + (width < 0.21 ? (start > 0.5 ? 'before' : 'after') : '')}>
           <StatusIcon status={agent.status} />
