@@ -330,6 +330,36 @@ nav a.active:after {
   font-size: 14px;
   gap: 9px;
 }
+.metric:has(.token-help) {
+  overflow: visible;
+}
+.metric:has([role='tooltip']) {
+  z-index: 2;
+}
+.token-help {
+  display: inline-flex;
+}
+.token-help button {
+  min-width: 24px;
+  height: 24px;
+  color: var(--muted);
+}
+.token-help [role='tooltip'] {
+  position: absolute;
+  z-index: 1;
+  right: 4px;
+  top: 38px;
+  width: min(275px, calc(95vw - 16px));
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #20252b;
+  color: #edf0f4;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  box-shadow: 0 6px 24px #0006;
+}
 .metric svg {
   color: var(--tone);
 }
@@ -970,7 +1000,7 @@ pre {
 }
 .properties {
   display: grid;
-  grid-template-columns: 1fr 1fr 1.5fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   padding: 16px 0;
   border-block: 1px solid var(--line);
   font-size: 12px;

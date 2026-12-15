@@ -20,6 +20,7 @@ flowchart LR
   Unmatched -->|Separate event list| UI
   Projection -->|One candidate per worker| Recovery
   Projection -->|Resolve parents and elapsed time| UI[React monitor]
+  Projection -->|Latest run usage| UI
   Projection -->|Usage increments| Window[Selected time range]
   Window -->|Card, trend and agent counts| UI
   UI -->|Open agent details or Integrations| Inventory[Shared integration settings]
@@ -92,6 +93,7 @@ The shared recovery rules require a completion or interruption marker at least a
 
 - **Codex hooks** read up to the last 1 MiB of the transcript on `UserPromptSubmit`, `Stop`, `SubagentStop`, or `Interrupt`. A child requires its own transcript. Local recovery also checks running agents and finished agents missing usage. It reads up to the last 1 MiB per transcript and falls back to a positive `threads.tokens_used` value if the transcript has no total. A usage update alone never ends a turn.
 - **Codex JSONL mode** records input plus output for each completed parent turn. The stream provides no reliable child usage breakdown. Use one Codex capture mode per session.
+- **This run** in agent details sums measured increments for the latest run, including activity outside the selected time range. A start after completion or failure, or a start with a different explicit turn ID, begins a new run. Repeated start signals during the same open turn preserve its usage. Missing measurements display as **Unreported**.
 - **Session counters** can include earlier prompts. Relay uses a prompt-time reading, a reported turn count, or dated requests to separate prior usage. Without that evidence, a built-in integration's first cumulative value establishes a baseline. Later increases count once. A repeat or lower reading adds nothing.
 - **Overlapping sources** can describe the same calls. Relay tracks per-request increments and measured counter growth separately and counts increases in the larger value. Incomplete sources can undercount. Cache reads and writes can contribute to provider totals. These figures measure reported token usage and do not estimate cost.
 - **Custom senders** can send incremental `tokens` or cumulative `tokenTotal`. The browser keeps the highest cumulative value per agent and counts increases once. A repeated or smaller snapshot adds zero. Use a new agent ID when starting an independent counter.
