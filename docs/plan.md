@@ -22,3 +22,11 @@ Acceptance requires multiple tools to coexist, opt-in text capture, no disclosur
 3. Use one installation guide. Show only the approval or activation details that vary by provider. Document the adapter contract and refresh both archives.
 
 Acceptance requires all five providers to retain existing commands and opt-in capture, safe settings round trips and scoped identities. A test-only provider must work without edits to service logic. Run the existing suites, adapter and UI regression tests, package checks and a fresh archive smoke test through the local server.
+
+## Codex hook token usage
+
+1. Read a bounded tail of the Codex transcript on completion or interruption. Use the child transcript for a subagent and carry only the reported token total into the event stream, even with text capture disabled.
+2. Store cumulative snapshots alongside the existing incremental event contract. During session reconstruction, count only growth in the reported total per agent. Preserve existing history and CLI streams.
+3. Document component boundaries, data flow, and token attribution in a standalone guide linked from the README.
+
+Verify the installed hook command through the loopback API and browser. Cover parent and child attribution, repeated and increasing totals, and an unavailable transcript. Run repository checks and verify the architecture guide ships in the portable archive.

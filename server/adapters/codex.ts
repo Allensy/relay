@@ -2,6 +2,7 @@ import type { Adapter } from './types.ts'
 import { hookSettings } from './configuration.ts'
 import { lifecycle, lifecycleEvents, object, str } from './lifecycle.ts'
 import { codexStream } from './codex-stream.ts'
+import { codexTokenTotal } from './codex-usage.ts'
 
 const name = 'Codex'
 export const codex: Adapter = {
@@ -35,5 +36,6 @@ export const codex: Adapter = {
     },
   },
   normalize: (input, capture, transcript) => lifecycle(name, input, capture, transcript),
+  tokenTotal: codexTokenTotal,
   stream: codexStream,
 }

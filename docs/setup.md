@@ -17,6 +17,7 @@ Run Relay in the environment where the agent's hooks execute. A local browser ca
 | --- | --- |
 | Configured, no events yet | Keep the Relay terminal open. Confirm the active profile, hook approvals and execution host, then start a new agent session. |
 | Main agent only | Confirm that the tool actually delegated work and emitted child identifiers. A tool call alone may have no child ID. |
+| Tokens used shows a dash | Relay has no usage for the selected agents. For Codex hooks, finish a new turn with Relay running. Relay needs a readable transcript with usage records. [See how tokens are counted](architecture.md#token-accounting). |
 | No instructions | Enable text capture in **Manage** before starting the task. Some tools supply the assignment at completion or omit it entirely. |
 | Needs update | After moving Relay, switching Node installations or changing the port, choose **Scan again → Review → Repair hooks**. |
 | `ERR_UNKNOWN_FILE_EXTENSION` for `.ts` | Check `node -v` in the terminal running Relay. Use Node.js 24 or newer and rebuild from source if needed. |

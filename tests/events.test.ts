@@ -56,11 +56,31 @@ test('missing and cyclic links do not lose agents', () => {
   ])
   assert.equal(flow(s.agents).length, 3)
 })
+test('cumulative usage is ordered by timestamp and counted once per agent', () => {
+  const [session] = projectEvents([
+    { ...base, id: 'latest', at: 50, tokenTotal: 120 },
+    { ...base, id: 'older', at: 10, tokenTotal: 70 },
+    { ...base, id: 'retry', at: 20, tokenTotal: 70 },
+    { ...base, id: 'smaller', at: 30, tokenTotal: 50 },
+    { ...base, id: 'worker2', at: 40, agentId: 'child', tokenTotal: 30 },
+  ])
+  const [worker, child] = session.agents
+  assert.equal(worker.tokens, 120)
+  assert.equal(child.tokens, 30)
+  assert.deepEqual(
+    worker.events.map((event) => event.tokens),
+    [70, 0, 0, 50],
+  )
+  assert.equal(parseEvent({ ...base, tokenTotal: 0 }).tokenTotal, 0)
+})
 test('validation rejects invalid fields and drops unrelated data', () => {
   for (const overrides of [
     { progress: 101 },
     { progress: -1 },
     { tokens: 2.1 },
+    { tokenTotal: -1 },
+    { tokenTotal: 2.1 },
+    { tokenTotal: 12, tokens: 3 },
     { kind: 'unknown' },
     { agentId: '' },
     { parentId: 'worker' },

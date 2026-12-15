@@ -4,6 +4,8 @@ Start with the [quick start](README.md#quick-start) and the [code of conduct](CO
 
 ## Choose where to make a change
 
+The [architecture guide](docs/architecture.md) traces how events reach the dashboard.
+
 | Area | Start here |
 | --- | --- |
 | Tool discovery, hook configuration, native event translation | `server/adapters/` and `server/registry.ts` |

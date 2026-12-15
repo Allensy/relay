@@ -214,6 +214,7 @@ export function Metrics({
     <section className="metrics" aria-label="Metrics">
       {metrics.map(({ key, title, icon: Icon, color }, i) => {
         const tokens = key === 'tokens'
+        const missingUsage = tokens && !events.some((e) => e.tokens !== undefined)
         const value = tokens
           ? events.reduce((sum, e) => sum + (e.tokens ?? 0), 0)
           : agents.filter((a) => a.status === key).length
@@ -238,8 +239,8 @@ export function Metrics({
               <Icon size={17} />
               {title}
             </div>
-            <strong title={value.toLocaleString()}>
-              {tokens && !events.some((e) => e.tokens !== undefined) ? '—' : compact(value)}
+            <strong title={missingUsage ? 'No token usage reported' : value.toLocaleString()}>
+              {missingUsage ? '—' : compact(value)}
             </strong>
             <Sparkline data={data} id={key} />
           </div>
