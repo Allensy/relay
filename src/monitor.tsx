@@ -280,7 +280,9 @@ export function Timeline({
                         </span>
                         <span>{a.progress !== undefined ? a.progress + '%' : '—'}</span>
                         <span>{duration((a.end ?? ctx.now) - a.start)}</span>
-                        <span>{a.tokens ? compact(a.tokens) : '—'}</span>
+                        <span>
+                          {a.events.some((e) => e.tokens !== undefined) ? compact(a.tokens) : '—'}
+                        </span>
                       </span>
                     ) : (
                       <Lane agent={a} ctx={ctx} span={span} />

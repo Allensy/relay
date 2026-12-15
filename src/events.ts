@@ -17,6 +17,7 @@ export interface AgentEvent {
   action?: string
   progress?: number
   tokens?: number
+  tokenTotal?: number
 }
 export type Status = 'running' | 'completed' | 'failed'
 export interface Agent {
@@ -92,12 +93,19 @@ export function parseEvent(value: unknown): AgentEvent {
       throw Error('Invalid ' + key)
     event[key] = n
   }
+  if (v.tokenTotal !== undefined) {
+    const n = v.tokenTotal
+    if (typeof n !== 'number' || !Number.isSafeInteger(n) || n < 0 || event.tokens !== undefined)
+      throw Error('Invalid tokenTotal')
+    event.tokenTotal = n
+  }
   return event
 }
 
 export function projectEvents(events: AgentEvent[]): Session[] {
   const sessions = new Map<string, Session>()
   const agents = new Map<string, Agent>()
+  const tokenTotals = new Map<string, number>()
   // Some tools give delegated agents independent sessions. Resolve links
   // before ordering events so a late dispatch can join earlier tool calls.
   const parents = new Map<string, Map<string, string>>()
@@ -149,6 +157,11 @@ export function projectEvents(events: AgentEvent[]): Session[] {
       }
       agents.set(key, agent)
       session.agents.push(agent)
+    }
+    if (e.tokenTotal !== undefined) {
+      const previous = tokenTotals.get(key) ?? 0
+      tokenTotals.set(key, Math.max(previous, e.tokenTotal))
+      e = { ...e, tokens: Math.max(0, e.tokenTotal - previous) }
     }
     agent.events.push(e)
     for (const prop of ['name', 'model', 'parentId', 'instructions'] as const) {

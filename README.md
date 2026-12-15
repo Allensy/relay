@@ -4,7 +4,7 @@
 
 [![Checks](https://github.com/Allensy/relay/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Allensy/relay/actions/workflows/checks.yml) [![Node.js 24 or newer](https://img.shields.io/badge/Node.js-24%2B-317559)](https://nodejs.org/en/download) [![MIT license](https://img.shields.io/badge/license-MIT-42649a)](LICENSE)
 
-[Quick start](#quick-start) · [Connect your tools](docs/setup.md) · [Event API](docs/events.md) · [Contribute](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Connect your tools](docs/setup.md) · [Architecture](docs/architecture.md) · [Event API](docs/events.md) · [Contribute](CONTRIBUTING.md)
 
 Relay works with **Claude Code, Codex, Hermes Agent, Cursor, and GitHub Copilot in VS Code**. Other tools can send events over HTTP. Each provider controls which events, identifiers, and task details are available.
 

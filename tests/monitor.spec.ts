@@ -1,5 +1,9 @@
 import { test, expect } from '@playwright/test'
-import { join } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { exec } from 'node:child_process'
+import { once } from 'node:events'
+import { dirname, join } from 'node:path'
+import type { Inventory } from '../src/integrations'
 
 test('monitor, inspect, search, filter and navigate sessions at desktop and mobile widths', async ({
   page,
@@ -114,6 +118,89 @@ test('submitted assignments, progress and final status reach the browser in real
   await page.reload()
   await expect(page.locator('.agent')).toHaveCount(3)
   await expect(page.locator('.metric').last()).toContainText('425')
+})
+
+test('installed Codex hooks report usage for each agent without capturing text', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/#Integrations')
+  const connect = page.getByRole('button', { name: 'Connect Codex' })
+  await connect.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('checkbox')).not.toBeChecked()
+  await dialog.getByRole('button', { name: 'Install hooks' }).click()
+  await expect(dialog.getByRole('status')).toContainText('Hooks saved')
+  try {
+    const inventory: Inventory = await (await request.get('/api/v1/integrations')).json()
+    const file = inventory.tools.find((tool) => tool.id === 'codex')!.file
+    const config = JSON.parse(readFileSync(file, 'utf8'))
+    const parent = join(dirname(file), 'parent.jsonl')
+    const child = join(dirname(file), 'child.jsonl')
+    const usage = (total: number) =>
+      JSON.stringify({
+        type: 'event_msg',
+        payload: { type: 'token_count', info: { total_token_usage: { total_tokens: total } } },
+      })
+    const stopChild = { agent_id: 'child-usage', agent_type: 'Usage worker' }
+    const hook = async (name: string, fields = {}) => {
+      const command = exec(config.hooks[name][0].hooks[0].command)
+      const done = once(command, 'close')
+      command.stdin!.end(
+        JSON.stringify({
+          hook_event_name: name,
+          session_id: 'usage-test',
+          transcript_path: parent,
+          last_assistant_message: 'Private reply',
+          ...fields,
+        }),
+      )
+      expect((await done)[0]).toBe(0)
+    }
+    await hook('SubagentStart', stopChild)
+    await hook('Stop') // A missing transcript must not drop the event.
+    writeFileSync(parent, 'x'.repeat(1024 * 1024) + '\n' + usage(400) + '\n{"partial":')
+    await hook('Stop')
+    await hook('Stop')
+    writeFileSync(
+      parent,
+      usage(600) + '\n{"type":"event_msg","payload":{"type":"token_count","info":null}}\n',
+    )
+    await hook('Stop')
+    writeFileSync(
+      child,
+      JSON.stringify({
+        type: 'token_usage_record',
+        payload: { thread_token_usage: { total_tokens: 150 }, prompt: 'Private prompt' },
+      }),
+    )
+    await hook('SubagentStop', { ...stopChild, agent_transcript_path: child })
+    await hook('SubagentStop', { ...stopChild, agent_transcript_path: null })
+    const history = await (await request.get('/api/v1/events')).text()
+    const events = JSON.parse(history).events.filter(
+      (e: { sessionId: string }) => e.sessionId === 'usage-test',
+    )
+    expect(events.map((e: { tokenTotal?: number }) => e.tokenTotal)).toEqual([
+      undefined,
+      undefined,
+      400,
+      400,
+      600,
+      150,
+      undefined,
+    ])
+    expect(history).not.toMatch(/Private (reply|prompt)|transcript_path/)
+    await dialog.getByTitle('Close').click()
+    await page.getByRole('link', { name: 'Monitor', exact: true }).click()
+    await page.getByLabel('Filter tools').selectOption('Codex')
+    await expect(page.locator('.metric').last().locator('strong')).toHaveText('750')
+    await page.locator('.agent').filter({ hasText: 'Usage worker' }).click()
+    await expect(page.getByRole('dialog')).toContainText('150')
+  } finally {
+    await request.post('/api/v1/integrations?tool=codex&action=disconnect&capture=false', {
+      headers: { 'x-relay-setup': 'confirm', origin: new URL(page.url()).origin },
+    })
+  }
 })
 
 test('one shared setup guide covers a server-supplied catalog on desktop and mobile', async ({

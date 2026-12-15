@@ -113,10 +113,12 @@ export function createIntegrations(adapters: readonly Adapter[]) {
     return get(id).normalize(input, capture, capture ? task : undefined)
   }
   async function ingest(id: string, input: Input, capture: boolean) {
-    const transcript = get(id).transcript
+    const { transcript, tokenTotal } = get(id)
     const file = capture && transcript?.path(input)
     const prompt = file && transcript ? await firstTask(file, transcript.task) : undefined
-    return fromHook(id, input, capture, prompt)
+    const events = fromHook(id, input, capture, prompt)
+    if (events.length && tokenTotal) events[0].tokenTotal = await tokenTotal(input)
+    return events
   }
   function restore(event: AgentEvent) {
     return byName.get(event.tool)?.restore?.(event) ?? event
