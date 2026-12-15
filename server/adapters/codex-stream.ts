@@ -36,7 +36,7 @@ export function codexStream(capture: boolean, project: string) {
     }
     if (!sessionId || !line.type) return []
     const make = (): AgentEvent => ({
-      id: randomUUID(),
+      id: 'codex-json-' + randomUUID(),
       tool: 'Codex',
       sessionId,
       project,
@@ -105,7 +105,7 @@ export function codexStream(capture: boolean, project: string) {
         if (!assignment || done || failed)
           reply.push({
             ...e,
-            id: randomUUID(),
+            id: 'codex-json-' + randomUUID(),
             kind: done ? 'completed' : failed ? 'failed' : 'activity',
             message: text(state.message) ?? state.status,
           })

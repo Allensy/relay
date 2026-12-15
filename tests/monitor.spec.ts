@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { exec } from 'node:child_process'
 import { once } from 'node:events'
 import { dirname, join } from 'node:path'
@@ -106,6 +107,7 @@ test('submitted assignments, progress and final status reach the browser in real
   await send('b', { parentId: 'root', instructions: 'Find API handlers' })
   await send('c', { parentId: 'root', agentId: 'child-2', instructions: 'Read changelog' })
   await expect(page.locator('.agent')).toHaveCount(3)
+  await expect(page.locator('.metric').last()).toContainText('No usage reported')
   await page.locator('.agent').filter({ hasText: 'hild-1' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Find API handlers')
@@ -196,6 +198,37 @@ test('installed Codex hooks report usage for each agent without capturing text',
     await expect(page.locator('.metric').last().locator('strong')).toHaveText('750')
     await page.locator('.agent').filter({ hasText: 'Usage worker' }).click()
     await expect(page.getByRole('dialog')).toContainText('150')
+    await page.keyboard.press('Escape')
+
+    // The next session writes a real rollout shape but never calls Stop.
+    const session_id = randomUUID()
+    const now = new Date()
+    const folder = join(
+      dirname(file),
+      'sessions',
+      String(now.getFullYear()),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    )
+    mkdirSync(folder, { recursive: true })
+    await hook('UserPromptSubmit', { session_id, turn_id: 'one', transcript_path: null })
+    const running = page.locator('.metric').first().locator('strong')
+    await expect(running).toHaveText('1')
+    writeFileSync(
+      join(folder, 'rollout-test-' + session_id + '.jsonl'),
+      usage(123) +
+        '\n' +
+        JSON.stringify({
+          type: 'event_msg',
+          timestamp: new Date().toISOString(),
+          payload: { type: 'task_complete', turn_id: 'one' },
+        }),
+    )
+    await expect(running).toHaveText('0', { timeout: 15000 })
+    await expect(page.locator('.metric').last().locator('strong')).toHaveText('873')
+    await hook('UserPromptSubmit', { session_id, turn_id: 'two', transcript_path: null })
+    await expect(running).toHaveText('1')
+    await expect(page.locator('.metric').last().locator('strong')).toHaveText('873')
   } finally {
     await request.post('/api/v1/integrations?tool=codex&action=disconnect&capture=false', {
       headers: { 'x-relay-setup': 'confirm', origin: new URL(page.url()).origin },

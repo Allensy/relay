@@ -7,6 +7,7 @@ export interface AgentEvent {
   agentId: string
   kind: EventKind
   at: number
+  turnId?: string
   childSessionId?: string
   parentId?: string
   name?: string
@@ -68,6 +69,7 @@ export function parseEvent(value: unknown): AgentEvent {
     kind,
   }
   for (const key of [
+    'turnId',
     'childSessionId',
     'parentId',
     'name',

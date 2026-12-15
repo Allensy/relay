@@ -1,9 +1,10 @@
+import { dirname } from 'node:path'
 import { existsSync, createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import type { AgentEvent } from '../src/events.ts'
 import type { ToolState } from '../src/integrations.ts'
 import type { Adapter, Input } from './adapters/types.ts'
-import { locate as detect, type Host } from './platform.ts'
+import { locate as detect, settingsPath, type Host } from './platform.ts'
 import { readSettings, saveSettings } from './settings.ts'
 
 async function firstTask(file: string, task: (line: string) => string | undefined) {
@@ -120,6 +121,17 @@ export function createIntegrations(adapters: readonly Adapter[]) {
     if (events.length && tokenTotal) events[0].tokenTotal = await tokenTotal(input)
     return events
   }
+  async function recover(host: Host, recent: (tool: string) => AgentEvent[]) {
+    const updates: AgentEvent[] = []
+    for (const adapter of adapters) {
+      if (!adapter.recover) continue
+      const events = recent(adapter.info.name)
+      if (!events.length) continue
+      const file = settingsPath(adapter.detection, host)
+      updates.push(...(await adapter.recover(dirname(file), host.env, events)))
+    }
+    return updates
+  }
   function restore(event: AgentEvent) {
     return byName.get(event.tool)?.restore?.(event) ?? event
   }
@@ -135,6 +147,7 @@ export function createIntegrations(adapters: readonly Adapter[]) {
     snippet,
     fromHook,
     ingest,
+    recover,
     restore,
   }
 }

@@ -6,14 +6,16 @@ Relay runs on the agent's machine. The Node.js server serves a React dashboard, 
 flowchart LR
   Tool[Agent tool] -->|Hook JSON or CLI JSONL| Bridge[Bridge CLI]
   Bridge -->|Native input| Adapters[Provider adapters]
-  Transcript[(Local Codex transcript)] -->|Token totals| Adapters
+  Transcript[(Codex transcript)] -->|Usage and turn markers| Adapters
+  Threads[(Local Codex thread index)] -->|Read only by thread ID| Adapters
   Adapters -->|Normalized events| Bridge
   Bridge -->|POST events| API[Local HTTP server]
   Custom[Custom sender] -->|POST events| API
   API <-->|Append and read| Store[(SQLite event log)]
   API -->|Notify and fetch by cursor| UI[React monitor]
   UI -->|Discover or configure tools| API
-  API --> Setup[Integration service]
+  API -->|Setup or local recovery| Setup[Integration service]
+  Setup -->|Recovered events| API
   Setup <-->|Detection and config rules| Adapters
   Setup <-->|Inspect, back up, and update| Settings[(Tool settings)]
 ```
@@ -35,12 +37,22 @@ Relay installs a command in the tool's user settings on explicit confirmation fr
 
 After an insert, the server notifies connected browsers. The browser fetches pages after its last cursor and polls every ten seconds to recover missed notifications. It orders events by timestamp, resolves parent and child links, and renders each agent's state and history. Session and agent identities are scoped by tool. Demo events stay in the browser.
 
+## Recovering a missed Codex hook
+
+A Codex session can span many prompts. Relay counts a finished turn as completed while the conversation waits for input. The next prompt starts the timer again. A quiet tool call can still be running, so elapsed time alone never ends a turn.
+
+When the dashboard fetches events from a loopback server, the integration service passes recent event metadata to adapters that support recovery. Checks run at most once every three seconds. The [Codex adapter](../server/adapters/codex-recovery.ts) checks up to 24 recent candidates from the last 1,000 Codex events. It uses the session UUID for the main thread and the individual agent UUID for a child. It never imports unrelated threads.
+
+The adapter opens the latest versioned Codex thread index read-only and looks up each UUID. If the index is unavailable, it looks for a matching rollout filename in the session's date directory. The latest turn marker must indicate completion or interruption and be at least as recent as the last observed event. When both sides supply a turn ID, they must match. A newer start prevents an older completion from closing the turn.
+
+Recovered events go through the same validation, deduplication, storage and browser notification path as hook events. Recovery works after restarting Relay. A server bound to a non-loopback address skips this check.
+
 ## Token accounting
 
-- **Codex hooks** read up to the last 1 MiB of the transcript on `Stop`, `SubagentStop`, or `Interrupt`. A child requires its own transcript path. Relay records only the numeric total, even when text capture is off.
+- **Codex hooks** read up to the last 1 MiB of the transcript on `Stop`, `SubagentStop`, or `Interrupt`. A child requires its own transcript. Local recovery also checks running agents and finished agents missing usage. It reads up to the last 1 MiB per transcript and falls back to a positive `threads.tokens_used` value if the transcript has no total. A usage update alone never ends a turn.
 - **Codex JSONL mode** records input plus output for each completed parent turn. The stream provides no reliable child usage breakdown. Use one Codex capture mode per session.
 - **Custom senders** can send incremental `tokens` or cumulative `tokenTotal`. The browser keeps the highest cumulative value per agent and counts increases once. A repeated or smaller snapshot adds zero. Use a new agent ID when starting an independent counter.
-- The **Tokens used** card adds reported usage for the selected agents. A dash means none reported usage. Totals may be partial when some agents lack measurements, and the first cumulative snapshot can include earlier usage in the same transcript. Earlier Relay events without usage are not backfilled automatically.
+- The **Tokens used** card adds reported usage for the selected agents. “No usage reported” means Relay has no measurement for the selection. Totals may be partial when some agents lack measurements, and the first cumulative snapshot can include earlier usage in the same transcript.
 
 ## Storage and capture boundary
 

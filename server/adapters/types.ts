@@ -20,6 +20,7 @@ export interface Adapter {
   detection: Detection
   configure: Configure
   normalize: (input: Input, capture: boolean, prompt?: string) => AgentEvent[]
+  recover?: (home: string, env: NodeJS.ProcessEnv, events: AgentEvent[]) => Promise<AgentEvent[]>
   tokenTotal?: (input: Input) => Promise<number | undefined>
   transcript?: {
     path: (input: Input) => string | undefined

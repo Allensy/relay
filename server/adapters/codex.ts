@@ -3,6 +3,7 @@ import { hookSettings } from './configuration.ts'
 import { lifecycle, lifecycleEvents, object, str } from './lifecycle.ts'
 import { codexStream } from './codex-stream.ts'
 import { codexTokenTotal } from './codex-usage.ts'
+import { recoverCodex, waitingForPrompt } from './codex-recovery.ts'
 
 const name = 'Codex'
 export const codex: Adapter = {
@@ -35,7 +36,17 @@ export const codex: Adapter = {
         return str(message.message, 32000)
     },
   },
-  normalize: (input, capture, transcript) => lifecycle(name, input, capture, transcript),
+  normalize(input, capture, transcript) {
+    const events = lifecycle(name, input, capture, transcript)
+    const turnId = str(input.turn_id)
+    for (const event of events) {
+      if (event.agentId !== 'main') continue
+      if (turnId) event.turnId = turnId
+      if (event.kind === 'completed') event.message ??= waitingForPrompt
+    }
+    return events
+  },
+  recover: recoverCodex,
   tokenTotal: codexTokenTotal,
   stream: codexStream,
 }

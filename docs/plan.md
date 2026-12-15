@@ -30,3 +30,10 @@ Acceptance requires all five providers to retain existing commands and opt-in ca
 3. Document component boundaries, data flow, and token attribution in a standalone guide linked from the README.
 
 Verify the installed hook command through the loopback API and browser. Cover parent and child attribution, repeated and increasing totals, and an unavailable transcript. Run repository checks and verify the architecture guide ships in the portable archive.
+
+## Codex turns with missing hooks
+
+1. Let the Codex adapter check local thread metadata and bounded transcript tails for recent agents Relay has already seen. Run recovery only on loopback and keep text capture optional.
+2. Append a cumulative token snapshot when usage becomes available. End a running turn only on a matching completion or interruption. A new prompt must resume tracking.
+
+Acceptance requires the dashboard to recover a missed stop, show available tokens once per agent, and leave an active turn running. Verify with temporary Codex homes, the installed bridge and browser, a Codex CLI run against a local test provider, and the repository checks.

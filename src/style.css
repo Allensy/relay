@@ -341,6 +341,12 @@ nav a.active:after {
   letter-spacing: -1.3px;
   font-weight: 570;
 }
+.metric strong.no-usage {
+  color: #bdc3cd;
+  font-size: clamp(12px, 1.15vw, 16px);
+  font-weight: 480;
+  letter-spacing: normal;
+}
 .spark {
   position: absolute;
   right: 6%;

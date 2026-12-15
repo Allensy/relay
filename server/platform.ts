@@ -19,16 +19,21 @@ export interface Detection {
   settingsHint?: string
   extension?: string
 }
+export function settingsPath(provider: Detection, host: Host) {
+  const { env, home, platform } = host
+  const path = platform === 'win32' ? win32 : posix
+  const { join } = path
+  const override = provider.home && env[provider.home]
+  return override && path.isAbsolute(override)
+    ? join(override, ...provider.path.split('/').slice(1))
+    : join(home, provider.path)
+}
 export function locate(provider: Detection, host: Host, exists = existsSync) {
+  const file = settingsPath(provider, host)
   const { env, home, platform } = host
   const win = platform === 'win32'
   const path = win ? win32 : posix
   const { join } = path
-  const override = provider.home && env[provider.home]
-  const file =
-    override && path.isAbsolute(override)
-      ? join(override, ...provider.path.split('/').slice(1))
-      : join(home, provider.path)
   const { app, extension } = provider
   const found: string[] = []
   const bins = (env.PATH ?? '')

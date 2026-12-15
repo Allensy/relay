@@ -239,10 +239,19 @@ export function Metrics({
               <Icon size={17} />
               {title}
             </div>
-            <strong title={missingUsage ? 'No token usage reported' : value.toLocaleString()}>
-              {missingUsage ? '—' : compact(value)}
-            </strong>
-            <Sparkline data={data} id={key} />
+            {missingUsage ? (
+              <strong
+                className="no-usage"
+                title="No token counts have been reported for these agents."
+              >
+                No usage reported
+              </strong>
+            ) : (
+              <>
+                <strong title={value.toLocaleString()}>{compact(value)}</strong>
+                <Sparkline data={data} id={key} />
+              </>
+            )}
           </div>
         )
       })}

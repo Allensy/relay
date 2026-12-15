@@ -10,7 +10,7 @@ If a tool can send the events below directly, use the HTTP API. For automatic di
 
 1. Create a module in `server/adapters/` implementing `Adapter` from `types.ts`. Provide a unique lowercase ID, stable display name, description, short activation note and detection rules. Keep paths and environment overrides in the adapter.
 2. Implement `configure` as a transformation of settings text. Reuse `hookSettings` in `configuration.ts` for supported JSON and YAML layouts. For another format, return the original installation status and the proposed content for `inspect`, `connect` and `disconnect`. Preserve unrelated settings and reject unsafe input. Inspection leaves the source unchanged.
-3. Map native payloads to `AgentEvent[]` in `normalize`. Use the display name as `tool`, keep stable IDs, and omit prompts, commands and replies unless capture is enabled. Optional methods support transcript lookup, cumulative token usage, stateful streams and compatibility with older stored events.
+3. Map native payloads to `AgentEvent[]` in `normalize`. Use the display name as `tool`, keep stable IDs, and omit prompts, commands and replies unless capture is enabled. Optional methods support transcript lookup, cumulative token usage, local recovery of missed events, stateful streams and compatibility with older stored events.
 4. Register the adapter once in `server/registry.ts`. Add tests for native fixtures, capture preferences, repeated setup, repair and removal. See `tests/adapters.test.ts` for an independent configuration format.
 
 `server/integrations.ts` routes requests to registered adapters and inspects proposed edits before saving. The platform and settings modules handle discovery, file access and backups. The dashboard reads public provider metadata from `GET /api/v1/integrations`. Only a loopback server exposes local detection results and accepts confirmed edits. The browser never receives settings file contents.
@@ -41,6 +41,7 @@ send_relay_event '{"id":"5","tool":"Worker","sessionId":"build-31","agentId":"le
 | `tool`, `sessionId`, `agentId` | Required source, flow and worker IDs. Use stable opaque strings even when two workers have the same display name. |
 | `kind` | Required. One of `started`, `assigned`, `activity`, `completed`, `failed`. |
 | `at` | Optional Unix milliseconds. Defaults to receipt time. Up to 60 seconds of future clock skew allowed. |
+| `turnId` | Optional provider identifier for a single turn. Codex uses it to match the current prompt to a local completion record. |
 | `parentId` | Calling agent ID in the same session. Omit for a root. |
 | `childSessionId` | Optional session ID used by a delegated agent for subsequent events. Relay joins those events to this flow within the same tool. |
 | `project`, `model`, `name` | Optional labels. Omitted fields preserve earlier values. |
