@@ -1,8 +1,18 @@
 // Shared HTTP types. Host-specific paths, settings and hook code stay on the server.
+// Stable tool keys used in persisted events and the adapter catalog.
+export const providers = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  cursor: 'Cursor',
+  copilot: 'VS Code · Copilot',
+  hermes: 'Hermes Agent',
+}
+
 export interface ProviderInfo {
   id: string
   name: string
   description: string
+  monitoring?: string
   next: string
   stream?: string
 }

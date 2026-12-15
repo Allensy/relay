@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { exec } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { exec, execFile } from 'node:child_process'
 import { once } from 'node:events'
 import { dirname, join } from 'node:path'
 import type { Inventory } from '../src/integrations'
@@ -106,6 +107,7 @@ test('submitted assignments, progress and final status reach the browser in real
   await send('b', { parentId: 'root', instructions: 'Find API handlers' })
   await send('c', { parentId: 'root', agentId: 'child-2', instructions: 'Read changelog' })
   await expect(page.locator('.agent')).toHaveCount(3)
+  await expect(page.locator('.metric').last()).toContainText('No usage reported')
   await page.locator('.agent').filter({ hasText: 'hild-1' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('Find API handlers')
@@ -159,19 +161,26 @@ test('installed Codex hooks report usage for each agent without capturing text',
     }
     await hook('SubagentStart', stopChild)
     await hook('Stop') // A missing transcript must not drop the event.
-    writeFileSync(parent, 'x'.repeat(1024 * 1024) + '\n' + usage(400) + '\n{"partial":')
+    // Resume a large existing thread. The first counter is the prompt baseline.
+    writeFileSync(parent, usage(7_800_000))
+    await hook('UserPromptSubmit')
+    writeFileSync(parent, 'x'.repeat(1024 * 1024) + '\n' + usage(7_800_400) + '\n{"partial":')
     await hook('Stop')
     await hook('Stop')
     writeFileSync(
       parent,
-      usage(600) + '\n{"type":"event_msg","payload":{"type":"token_count","info":null}}\n',
+      usage(7_800_600) + '\n{"type":"event_msg","payload":{"type":"token_count","info":null}}\n',
     )
     await hook('Stop')
     writeFileSync(
       child,
       JSON.stringify({
         type: 'token_usage_record',
-        payload: { thread_token_usage: { total_tokens: 150 }, prompt: 'Private prompt' },
+        payload: {
+          turn_token_usage: { total_tokens: 150 },
+          thread_token_usage: { total_tokens: 150 },
+          prompt: 'Private prompt',
+        },
       }),
     )
     await hook('SubagentStop', { ...stopChild, agent_transcript_path: child })
@@ -183,9 +192,10 @@ test('installed Codex hooks report usage for each agent without capturing text',
     expect(events.map((e: { tokenTotal?: number }) => e.tokenTotal)).toEqual([
       undefined,
       undefined,
-      400,
-      400,
-      600,
+      7_800_000,
+      7_800_400,
+      7_800_400,
+      7_800_600,
       150,
       undefined,
     ])
@@ -196,6 +206,45 @@ test('installed Codex hooks report usage for each agent without capturing text',
     await expect(page.locator('.metric').last().locator('strong')).toHaveText('750')
     await page.locator('.agent').filter({ hasText: 'Usage worker' }).click()
     await expect(page.getByRole('dialog')).toContainText('150')
+    await page.keyboard.press('Escape')
+
+    // The next session writes a real rollout shape but never calls Stop.
+    const session_id = randomUUID()
+    const now = new Date()
+    const folder = join(
+      dirname(file),
+      'sessions',
+      String(now.getFullYear()),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    )
+    mkdirSync(folder, { recursive: true })
+    await hook('UserPromptSubmit', { session_id, turn_id: 'one', transcript_path: null })
+    const running = page.locator('.metric').first().locator('strong')
+    await expect(running).toHaveText('1')
+    writeFileSync(
+      join(folder, 'rollout-test-' + session_id + '.jsonl'),
+      [
+        usage(7_800_000),
+        JSON.stringify({
+          type: 'event_msg',
+          timestamp: now.toISOString(),
+          payload: { type: 'task_started', turn_id: 'one' },
+        }),
+        usage(7_800_123),
+      ].join('\n') +
+        '\n' +
+        JSON.stringify({
+          type: 'event_msg',
+          timestamp: new Date().toISOString(),
+          payload: { type: 'task_complete', turn_id: 'one' },
+        }),
+    )
+    await expect(running).toHaveText('0', { timeout: 15000 })
+    await expect(page.locator('.metric').last().locator('strong')).toHaveText('873')
+    await hook('UserPromptSubmit', { session_id, turn_id: 'two', transcript_path: null })
+    await expect(running).toHaveText('1')
+    await expect(page.locator('.metric').last().locator('strong')).toHaveText('873')
   } finally {
     await request.post('/api/v1/integrations?tool=codex&action=disconnect&capture=false', {
       headers: { 'x-relay-setup': 'confirm', origin: new URL(page.url()).origin },
@@ -234,4 +283,133 @@ test('one shared setup guide covers a server-supplied catalog on desktop and mob
     await expect(dialog).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
   }
+})
+
+test('live monitor reports usage, missing stops and unknown activity across providers', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 620, height: 854 })
+  await page.goto('/#Monitor')
+  const inventory: Inventory = await (await request.get('/api/v1/integrations')).json()
+  const home = dirname(dirname(inventory.tools.find((t) => t.id === 'claude')!.file))
+  const id = randomUUID()
+  const hook = async (provider: string, hook_event_name: string, fields = {}) => {
+    const child = execFile(process.execPath, ['server/bridge.ts', provider, '--port=3107'])
+    const done = once(child, 'close')
+    child.stdin!.end(
+      JSON.stringify({ session_id: id, hook_event_name, prompt: 'private text', ...fields }),
+    )
+    expect((await done)[0]).toBe(0)
+  }
+  await hook('claude', 'UserPromptSubmit')
+  await hook('hermes', 'pre_llm_call')
+  await hook('hermes', 'post_api_request', {
+    extra: { api_request_id: 'first', usage: { prompt_tokens: 60, completion_tokens: 5 } },
+  })
+  await hook('hermes', 'on_session_end', { extra: { completed: true } })
+  await hook('cursor', 'beforeSubmitPrompt')
+  await hook('copilot', 'userPromptSubmitted')
+  const timestamp = new Date().toISOString()
+  function file(parts: string[], ...rows: object[]) {
+    const path = join(home, ...parts)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
+  }
+  file(
+    ['.claude', 'projects', 'repo', id + '.jsonl'],
+    {
+      type: 'assistant',
+      timestamp: new Date(Date.now() - 3600000).toISOString(),
+      message: { id: 'old', usage: { total_tokens: 7_800_000 } },
+    },
+    {
+      type: 'assistant',
+      timestamp,
+      message: {
+        id: 'msg',
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 42, output_tokens: 4 },
+        content: 'private text',
+      },
+    },
+  )
+  file(['.cursor', 'projects', 'repo', 'agent-transcripts', id, id + '.jsonl'], {
+    type: 'turn_ended',
+    status: 'success',
+    timestamp,
+  })
+  file(
+    ['.copilot', 'session-state', id, 'events.jsonl'],
+    {
+      type: 'session.usage_record',
+      id: 'req',
+      timestamp,
+      data: { usage: { inputTokens: 85, outputTokens: 7 } },
+    },
+    { type: 'session.idle', timestamp },
+  )
+  const filter = page.getByLabel('Filter tools')
+  const tokens = page.locator('.metric').last()
+  await expect(tokens).toContainText('Partial')
+  for (const [tool, total] of [
+    ['Claude Code', '46'],
+    ['Hermes Agent', '65'],
+    ['Cursor', 'No usage reported'],
+    ['VS Code · Copilot', '92'],
+  ]) {
+    await filter.selectOption(tool)
+    // A zero running count can also mean that no events have arrived yet.
+    // Wait for a positive outcome across the ten-second recovery poll.
+    await expect(page.locator('.metric').nth(1).locator('strong'), tool).toHaveText('1', {
+      timeout: 15000,
+    })
+    await expect(page.locator('.metric').first().locator('strong'), tool).toHaveText('0')
+    await expect(tokens.locator('strong')).toHaveText(total)
+  }
+  expect(await (await request.get('/api/v1/events')).text()).not.toContain('private text')
+  await request.post('/api/v1/events', {
+    data: {
+      tool: 'Cursor',
+      id: 'stale',
+      sessionId: 'old',
+      agentId: 'main',
+      kind: 'started',
+      at: Date.now() - 360000,
+    },
+  })
+  await filter.selectOption('Cursor')
+  await expect(page.locator('.metric').first()).toContainText('1 unknown')
+  await expect(page.locator('.bar.unknown')).toHaveCount(1)
+  await hook('claude', 'UserPromptSubmit')
+  await filter.selectOption('Claude Code')
+  await expect(page.locator('.metric').first().locator('strong')).toHaveText('1')
+  await expect(tokens.locator('strong')).toHaveText('46')
+  await hook('claude', 'SubagentStop', { agent_id: 'a70301e80a154b6' })
+  await hook('claude', 'SubagentStop', { agent_id: 'a9578c2df6b1a038c', duration_ms: 180 })
+  await hook('claude', 'SubagentStop', { agent_id: 'a352e006b80a50', duration_ms: 5100 })
+  const children = page.locator('.agent.child')
+  await expect(page.locator('.agent.root')).toHaveCount(1)
+  const unmatched = page.locator('.unidentified')
+  await expect(unmatched.locator('summary')).toContainText('3 events')
+  await expect(children).toHaveCount(0)
+  await unmatched.locator('summary').click()
+  await expect(unmatched).toContainText('a70301e80a154b6')
+  await expect(unmatched).toContainText('Reported duration <1s')
+  await expect(unmatched).toContainText('Reported duration 5s')
+  // Claude may send the dispatch result after the worker's stop.
+  for (const agentId of ['a70301e80a154b6', 'a9578c2df6b1a038c', 'a352e006b80a50']) {
+    await hook('claude', 'PostToolUse', { tool_name: 'Agent', tool_response: { agentId } })
+  }
+  await expect(unmatched).toHaveCount(0)
+  await expect(children).toHaveCount(3)
+  await expect(children.locator('.label')).toHaveText(['Unknown', '<1s', '5s'])
+  await children.first().click()
+  await expect(page.getByRole('dialog')).toContainText('No start time or duration')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByTitle('List view').click()
+  await expect(children.first().locator('.list-info')).toContainText('Unknown')
+  await expect(page.locator('.agent.root .list-info')).toContainText('46')
+  await expect(tokens.locator('strong')).toHaveText('46')
 })

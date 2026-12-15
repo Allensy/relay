@@ -10,11 +10,11 @@ import {
   Plug,
   Plus,
 } from 'lucide-react'
-import { projectEvents, type Session, type Agent } from './events'
+import { flow, withActivityStatus, projectEvents, type Session, type Agent } from './events'
 import { useStream } from './useStream'
 import { demoEvents } from './demo'
 import { appearance, Metrics, ToolIcon } from './visuals'
-import { Activity, Timeline, Empty } from './monitor'
+import { Activity, Timeline, Empty, UnidentifiedActivity } from './monitor'
 import { AgentDetails, SessionDetails, Dialog } from './details'
 import { Setup } from './setup'
 import './style.css'
@@ -30,7 +30,9 @@ type Panel = { type: 'Agent details' | 'Session details'; id: string }
 
 function App() {
   const { events, connection } = useStream()
-  const [now, setNow] = useState(Date.now)
+  const [clock, setClock] = useState(Date.now)
+  // An incoming event can be newer than the last one-second timer tick.
+  const now = useMemo(() => Date.now(), [clock, events])
   const [page, setPage] = useState(location.hash.slice(1) || 'Monitor')
   const [demo, setDemo] = useState(false)
   const [range, setRange] = useState(15)
@@ -48,16 +50,20 @@ function App() {
       setPanel(undefined)
     }
     window.addEventListener('hashchange', update)
-    const timer = setInterval(() => setNow(Date.now()), 1000)
+    const timer = setInterval(() => setClock(Date.now()), 1000)
     return () => {
       clearInterval(timer)
       window.removeEventListener('hashchange', update)
     }
   }, [])
   const tick = Math.floor(now / 6000)
-  const sessions = useMemo(
+  const history = useMemo(
     () => projectEvents(demo ? demoEvents(Date.now()) : events),
     [demo, events, demo ? tick : 0],
+  )
+  const sessions = useMemo(
+    () => (demo ? history : withActivityStatus(history, now)),
+    [history, demo, tick],
   )
   const tools = [...new Set(sessions.map((s) => s.tool))]
   const agents = useMemo(() => sessions.flatMap((s) => s.agents), [sessions])
@@ -70,8 +76,13 @@ function App() {
     () =>
       sessions
         .filter((s) => !tool || s.tool === tool)
-        .map((s) => ({ ...s, agents: s.agents.filter((a) => !a.end || a.end >= now - span) }))
-        .filter((s) => s.agents.length),
+        .map((s) => ({
+          ...s,
+          tree: flow(s.agents),
+          unidentified: s.unidentified.filter((e) => e.at <= now && e.at >= now - span),
+          agents: s.agents.filter((a) => a.start <= now && (!a.end || a.end >= now - span)),
+        }))
+        .filter((s) => s.agents.length || s.unidentified.length),
     [tool, sessions, span, second],
   )
   const visible = useMemo(() => shown.flatMap((s) => s.agents), [shown])
@@ -80,6 +91,7 @@ function App() {
 
   const ctx = {
     now,
+    span,
     select,
     duplicate: (a: Agent) => (names.get(a.name) ?? 0) > 1,
     look: (a: Agent) => looks.get(a.key) ?? appearance(a, 0),
@@ -157,6 +169,12 @@ function App() {
                           {s.tool} / {s.project || s.id}
                         </b>
                         <code>{s.id}</code>
+                        {s.unidentified.length > 0 && (
+                          <small>
+                            {s.unidentified.length} unidentified{' '}
+                            {s.unidentified.length === 1 ? 'event' : 'events'}
+                          </small>
+                        )}
                       </span>
                       <span>
                         {s.agents.length} {s.agents.length === 1 ? 'agent' : 'agents'}
@@ -242,6 +260,7 @@ function App() {
               span={span}
               sample={demo && !tool && range === 15}
             />
+            <UnidentifiedActivity sessions={shown} />
             <div className="dashboard">
               <Timeline sessions={shown} ctx={ctx} span={span} inspect={inspect} />
               <Activity key={[tool, range, demo].join()} agents={visible} ctx={ctx} />
@@ -252,7 +271,13 @@ function App() {
       {panel && (
         <Dialog title={panel.type} close={() => setPanel(undefined)} key={panel.id}>
           {agent && session ? (
-            <AgentDetails a={agent} s={session} ctx={ctx} inspect={() => inspect(session)} />
+            <AgentDetails
+              demo={demo}
+              a={agent}
+              s={session}
+              ctx={ctx}
+              inspect={() => inspect(session)}
+            />
           ) : session ? (
             <SessionDetails s={session} ctx={ctx} />
           ) : (

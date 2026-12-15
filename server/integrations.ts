@@ -1,9 +1,11 @@
+import { dirname } from 'node:path'
 import { existsSync, createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
-import type { AgentEvent } from '../src/events.ts'
+import { parseEvent, type AgentEvent } from '../src/events.ts'
+import { candidates } from './recovery.ts'
 import type { ToolState } from '../src/integrations.ts'
 import type { Adapter, Input } from './adapters/types.ts'
-import { locate as detect, type Host } from './platform.ts'
+import { locate as detect, settingsPath, type Host } from './platform.ts'
 import { readSettings, saveSettings } from './settings.ts'
 
 async function firstTask(file: string, task: (line: string) => string | undefined) {
@@ -113,12 +115,48 @@ export function createIntegrations(adapters: readonly Adapter[]) {
     return get(id).normalize(input, capture, capture ? task : undefined)
   }
   async function ingest(id: string, input: Input, capture: boolean) {
-    const { transcript, tokenTotal } = get(id)
+    const { transcript, snapshot } = get(id)
     const file = capture && transcript?.path(input)
     const prompt = file && transcript ? await firstTask(file, transcript.task) : undefined
     const events = fromHook(id, input, capture, prompt)
-    if (events.length && tokenTotal) events[0].tokenTotal = await tokenTotal(input)
+    const event = events[0]
+    if (event && snapshot && event.tokens === undefined && event.tokenTotal === undefined) {
+      const record = await snapshot(input)
+      if (
+        record &&
+        (!event.turnId ||
+          !record.turn?.id ||
+          event.turnId === record.turn.id ||
+          event.kind === 'started')
+      ) {
+        event.tokenTotal = record.total
+        if (event.kind !== 'started') {
+          event.tokenBaseline = record.baseline
+          if (record.durationMs !== undefined && record.durationMs <= event.at)
+            event.durationMs ??= record.durationMs
+        }
+      }
+    }
     return events
+  }
+  async function recover(host: Host, recent: (tool: string) => AgentEvent[]) {
+    const updates: AgentEvent[] = []
+    for (const adapter of adapters) {
+      if (!adapter.recover) continue
+      try {
+        const events = recent(adapter.info.name)
+          .filter((e) => e.tool === adapter.info.name)
+          .map(restore)
+        const agents = candidates(events)
+        if (!agents.length) continue
+        const file = settingsPath(adapter.detection, host)
+        const results = await adapter.recover(dirname(file), host, agents)
+        updates.push(...results.map(parseEvent))
+      } catch {
+        // A missing or incompatible provider must not interrupt other adapters.
+      }
+    }
+    return updates
   }
   function restore(event: AgentEvent) {
     return byName.get(event.tool)?.restore?.(event) ?? event
@@ -135,6 +173,7 @@ export function createIntegrations(adapters: readonly Adapter[]) {
     snippet,
     fromHook,
     ingest,
+    recover,
     restore,
   }
 }

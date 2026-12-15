@@ -1,12 +1,22 @@
 import { type CSSProperties } from 'react'
-import { Bot, Check, CircleCheck, CircleX, Coins, LoaderCircle, Radio, X } from 'lucide-react'
+import {
+  Bot,
+  Check,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  Coins,
+  LoaderCircle,
+  Radio,
+  X,
+} from 'lucide-react'
 import cursor from '@lobehub/icons-static-svg/icons/cursor.svg'
 import copilot from '@lobehub/icons-static-svg/icons/githubcopilot.svg'
 import hermes from '@lobehub/icons-static-svg/icons/hermesagent.svg'
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg'
 import openai from '@lobehub/icons-static-svg/icons/openai.svg'
 import gemini from '@lobehub/icons-static-svg/icons/gemini-color.svg'
-import type { Agent, Status } from './events'
+import { windowUsage, type Agent, type Status } from './events'
 
 export function ToolIcon({ tool }: { tool: string }) {
   const icons = new Map([
@@ -134,6 +144,7 @@ export function Sprite({ look }: { look: Look }) {
   )
 }
 export function StatusIcon({ status }: { status: Status }) {
+  if (status === 'unknown') return <CircleHelp size={14} />
   return status === 'running' ? (
     <LoaderCircle className="spin" size={13} />
   ) : status === 'failed' ? (
@@ -149,6 +160,12 @@ export function duration(ms: number) {
     return Math.floor(seconds / 3600) + 'h ' + Math.floor((seconds % 3600) / 60) + 'm'
   return Math.floor(seconds / 60) + 'm ' + String(seconds % 60).padStart(2, '0') + 's'
 }
+export function agentDuration(agent: Agent, now: number) {
+  if (!agent.timed) return 'Unknown'
+  const elapsed = (agent.end ?? now) - agent.start
+  return elapsed < 1000 ? '<1s' : duration(elapsed)
+}
+
 export function compact(n: number) {
   return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n)
 }
@@ -209,12 +226,17 @@ export function Metrics({
   span: number
   sample: boolean
 }) {
-  const events = agents.flatMap((a) => a.events)
+  const usage = agents.map((a) => windowUsage(a, now, span))
+  const events = usage.flatMap((u) => u.samples)
+  const reported = usage.filter((u) => u.total !== undefined).length
+  const baselineOnly =
+    !reported && agents.some((a) => a.events.some((e) => e.tokenTotal !== undefined))
+  const unknown = agents.filter((a) => a.status === 'unknown').length
   return (
     <section className="metrics" aria-label="Metrics">
       {metrics.map(({ key, title, icon: Icon, color }, i) => {
         const tokens = key === 'tokens'
-        const missingUsage = tokens && !events.some((e) => e.tokens !== undefined)
+        const missingUsage = tokens && !reported
         const value = tokens
           ? events.reduce((sum, e) => sum + (e.tokens ?? 0), 0)
           : agents.filter((a) => a.status === key).length
@@ -238,11 +260,32 @@ export function Metrics({
             <div>
               <Icon size={17} />
               {title}
+              {tokens && reported > 0 && reported < agents.length && (
+                <small title={reported + ' of ' + agents.length + ' agents reported usage'}>
+                  Partial
+                </small>
+              )}
+              {key === 'running' && unknown > 0 && (
+                <small title="No recent events for these agents">{unknown} unknown</small>
+              )}
             </div>
-            <strong title={missingUsage ? 'No token usage reported' : value.toLocaleString()}>
-              {missingUsage ? '—' : compact(value)}
-            </strong>
-            <Sparkline data={data} id={key} />
+            {missingUsage ? (
+              <strong
+                className="no-usage"
+                title={
+                  baselineOnly
+                    ? 'Only a session counter is available. No increase was measured in this range.'
+                    : 'No token counts were reported in this range.'
+                }
+              >
+                {baselineOnly ? 'Session total only' : 'No usage reported'}
+              </strong>
+            ) : (
+              <>
+                <strong title={value.toLocaleString()}>{compact(value)}</strong>
+                <Sparkline data={data} id={key} />
+              </>
+            )}
           </div>
         )
       })}

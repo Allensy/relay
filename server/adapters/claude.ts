@@ -3,13 +3,17 @@ import { hookSettings } from './configuration.ts'
 import { createHash } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { lifecycle, lifecycleEvents, object, str } from './lifecycle.ts'
+import { claudeSnapshot, recoverClaude } from './claude-records.ts'
 
-const name = 'Claude Code'
+import { providers } from '../../src/integrations.ts'
+const name = providers.claude
 export const claude: Adapter = {
   info: {
     id: 'claude',
     name,
     description: 'Claude Code in a terminal or supported editor extension.',
+    monitoring:
+      'Relay reads request counts and turn outcomes from local transcripts. Text capture can stay off.',
     next: 'Start a fresh Claude Code session and check /hooks for Relay.',
   },
   detection: {
@@ -22,8 +26,10 @@ export const claude: Adapter = {
     format: 'json',
     handler: 'grouped',
     windows: 'explicit-powershell',
-    events: [...lifecycleEvents, 'PostToolUseFailure', 'StopFailure'],
+    events: [...lifecycleEvents, 'PostToolUseFailure', 'StopFailure', 'Interrupt', 'Notification'],
   }),
+  recover: recoverClaude,
+  snapshot: claudeSnapshot,
   transcript: {
     path(input) {
       const id = str(input.agent_id)
@@ -62,6 +68,10 @@ export const claude: Adapter = {
     },
   },
   normalize(input, capture, transcript) {
+    if (input.hook_event_name === 'Notification') {
+      if (input.notification_type !== 'idle_prompt' || input.agent_id) return []
+      input = { ...input, hook_event_name: 'Idle' }
+    }
     const events = lifecycle(name, input, capture, transcript)
     const activity = events[0]
     if (!activity) return events

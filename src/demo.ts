@@ -9,7 +9,7 @@ function group(tool: string, project: string, sessionId: string, model: string) 
     name: string,
     offset: number,
     end: number,
-    status: Status,
+    status: Exclude<Status, 'unknown'>,
     instructions: string,
     steps: string[],
     progress: number,

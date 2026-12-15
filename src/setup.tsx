@@ -15,8 +15,8 @@ import { CopyButton, Dialog } from './details'
 import { example, type ProviderInfo, type ToolState, type Inventory } from './integrations'
 import type { AgentEvent } from './events'
 import { Sprite, ToolIcon } from './visuals'
+import { saveIntegration, useInventory } from './useInventory'
 
-const endpoint = '/api/v1/integrations'
 const platforms = ['macOS', 'Windows', 'Linux']
 function Network() {
   return (
@@ -136,25 +136,19 @@ function Manage({
     setWorking(true)
     setNotice('')
     try {
-      const params = new URLSearchParams({ tool: tool.id, action, capture: String(capture) })
-      const response = await fetch(endpoint + '?' + params, {
-        method: 'POST',
-        headers: { 'X-Relay-Setup': 'confirm' },
-      })
-      const next = await response.json()
-      if (!response.ok) {
-        setNotice(next.error)
-        return
-      }
-      apply(next)
+      apply(await saveIntegration(tool.id, action, capture))
       setNotice(
         action === 'disconnect'
           ? 'Relay hooks removed. Restart existing sessions to stop reporting.'
           : 'Hooks saved. ' + provider.next,
       )
       setConfirm(false)
-    } catch {
-      setNotice('Relay is unavailable. Check the server and scan again.')
+    } catch (err) {
+      setNotice(
+        err instanceof Error
+          ? err.message
+          : 'Relay is unavailable. Check the server and scan again.',
+      )
     } finally {
       setWorking(false)
     }
@@ -166,6 +160,7 @@ function Manage({
         <h2>{provider.name}</h2>
       </div>
       <p>{provider.description}</p>
+      {provider.monitoring && <p className="setup-note">{provider.monitoring}</p>}
       <h3>Settings on this computer</h3>
       <div className="block">
         <code>{tool.file}</code>
@@ -192,7 +187,7 @@ function Manage({
           <p>
             {capture
               ? 'Text can contain secrets. Relay stores it in plain text on this computer.'
-              : 'Only agent IDs, labels, tool names and lifecycle metadata will be stored.'}
+              : 'Relay stores agent IDs, labels, tool names, lifecycle metadata and reported token counts.'}
           </p>
           <div className="manage-actions">
             {!confirm && (
@@ -260,26 +255,8 @@ export function Setup({
   online: boolean
   explore: () => void
 }) {
-  const [inventory, setInventory] = useState<Inventory>()
+  const { inventory, setInventory, loading, failed, refresh } = useInventory()
   const [selection, select] = useState<string>()
-  const [loading, load] = useState(true)
-  const [failed, fail] = useState(false)
-  async function refresh() {
-    load(true)
-    try {
-      const res = await fetch(endpoint)
-      if (!res.ok) throw Error()
-      setInventory(await res.json())
-      fail(false)
-    } catch {
-      fail(true)
-    } finally {
-      load(false)
-    }
-  }
-  useEffect(() => {
-    void refresh()
-  }, [])
   useEffect(() => {
     select(undefined)
   }, [overview])

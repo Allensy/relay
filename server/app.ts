@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { integrations } from './registry.ts'
 import { currentHost, type Host } from './platform.ts'
-import { parseEvent } from '../src/events.ts'
+import { parseEvent, type AgentEvent } from '../src/events.ts'
 
 const mime: Record<string, string> = {
   '.html': 'text/html',
@@ -20,10 +20,57 @@ export function createApp(file: string, host: Host = currentHost(), service = in
     CREATE TABLE IF NOT EXISTS events (
       seq INTEGER PRIMARY KEY, tool TEXT, session TEXT, id TEXT, event TEXT,
       UNIQUE(tool,session,id)
-    )`)
+    );
+    CREATE INDEX IF NOT EXISTS events_tool_seq ON events(tool,seq)`)
   const insert = db.prepare('INSERT OR IGNORE INTO events(tool,session,id,event) VALUES (?,?,?,?)')
   const read = db.prepare('SELECT seq,event FROM events WHERE seq > ? ORDER BY seq LIMIT 250')
   const listeners = new Set<ServerResponse>()
+  function append(e: AgentEvent) {
+    const { changes } = insert.run(e.tool, e.sessionId, e.id, JSON.stringify(e))
+    if (changes) for (const client of listeners) client.write('data: update\n\n')
+    return !!changes
+  }
+
+  // Give adapters only recent lifecycle and counter metadata, never captured text.
+  const recent = db.prepare(`SELECT tool, session AS sessionId, id,
+    event ->> '$.fallback' AS fallback, event ->> '$.unlinked' AS unlinked,
+    event ->> '$.childSessionId' AS childSessionId, event ->> '$.parentId' AS parentId,
+    event ->> '$.agentId' AS agentId, event ->> '$.turnId' AS turnId,
+    event ->> '$.kind' AS kind, event ->> '$.at' AS at,
+    event ->> '$.tokenBaseline' AS tokenBaseline, event ->> '$.durationMs' AS durationMs,
+    event ->> '$.tokens' AS tokens, event ->> '$.tokenTotal' AS tokenTotal
+    FROM events WHERE tool = ? ORDER BY seq DESC LIMIT 1000`)
+  let nextCheck = 0
+  async function recover() {
+    if (Date.now() < nextCheck) return
+    nextCheck = Infinity
+    try {
+      const updates = await service.recover(host, (tool) =>
+        recent
+          .all(tool)
+          .reverse()
+          .map((row) =>
+            parseEvent({
+              ...row,
+              fallback: row.fallback === 1,
+              unlinked: row.unlinked === 1,
+              childSessionId: row.childSessionId ?? undefined,
+              parentId: row.parentId ?? undefined,
+              turnId: row.turnId ?? undefined,
+              tokenBaseline: row.tokenBaseline ?? undefined,
+              durationMs: row.durationMs ?? undefined,
+              tokens: row.tokens ?? undefined,
+              tokenTotal: row.tokenTotal ?? undefined,
+            }),
+          ),
+      )
+      for (const update of updates) append(update)
+    } catch {
+      // A local provider can be unavailable. Keep serving the recorded history.
+    } finally {
+      nextCheck = Date.now() + 3000
+    }
+  }
   const heartbeat = setInterval(() => {
     for (const res of listeners) res.write(': heartbeat\n\n')
   }, 15000)
@@ -39,12 +86,9 @@ export function createApp(file: string, host: Host = currentHost(), service = in
       res.end(JSON.stringify(data))
     }
     const address = server.address()
-    if (
-      address &&
-      typeof address === 'object' &&
-      ['127.0.0.1', '::1'].includes(address.address) &&
-      !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? '')
-    ) {
+    const local =
+      address && typeof address === 'object' && ['127.0.0.1', '::1'].includes(address.address)
+    if (local && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? '')) {
       return send(403, { error: 'Use a loopback host' })
     }
     if (
@@ -73,7 +117,6 @@ export function createApp(file: string, host: Host = currentHost(), service = in
     }
     if (path === '/api/v1/integrations') {
       if (!address || typeof address === 'string') return send(503, { error: 'Server unavailable' })
-      const local = ['127.0.0.1', '::1'].includes(address.address)
       if (req.method === 'POST') {
         if (
           !local ||
@@ -130,9 +173,8 @@ export function createApp(file: string, host: Host = currentHost(), service = in
         })
       }
       try {
-        const { changes } = insert.run(e.tool, e.sessionId, e.id, JSON.stringify(e))
-        if (changes) for (const client of listeners) client.write('data: update\n\n')
-        return send(changes ? 201 : 200, { accepted: !!changes })
+        const accepted = append(e)
+        return send(accepted ? 201 : 200, { accepted })
       } catch {
         return send(500, { error: 'Could not persist event' })
       }
@@ -141,6 +183,7 @@ export function createApp(file: string, host: Host = currentHost(), service = in
     if (path === '/api/v1/events') {
       const after = Number(url.searchParams.get('after') ?? 0)
       if (!Number.isSafeInteger(after) || after < 0) return send(400, { error: 'Invalid cursor' })
+      if (local) await recover()
       const rows = read.all(after)
       return send(200, {
         cursor: rows.at(-1)?.seq ?? after,

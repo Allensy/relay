@@ -1,5 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto'
 import { basename } from 'node:path'
+import { waitingForPrompt } from '../recovery.ts'
 import type { Input } from './types.ts'
 import type { AgentEvent } from '../../src/events.ts'
 
@@ -17,6 +18,15 @@ export function object(value: unknown): Input {
   return value && typeof value === 'object' ? (value as Input) : {}
 }
 
+export function elapsed(value: unknown) {
+  return typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= Date.now()
+    ? value
+    : undefined
+}
+
 export const lifecycleEvents = [
   'UserPromptSubmit',
   'SubagentStart',
@@ -31,9 +41,11 @@ export function lifecycle(
   capture: boolean,
   transcript?: string,
 ): AgentEvent[] {
-  const sessionId = str(input.session_id)
-  if (!sessionId) throw Error('Missing session_id')
+  const source = str(input.session_id)
   const agentId = str(input.agent_id) || 'main'
+  const caller = agentId !== 'main' ? str(input.parent_session_id) : undefined
+  const sessionId = caller ?? source
+  if (!sessionId) throw Error('Missing session_id')
   const event = input.hook_event_name
   const toolName = str(input.tool_name)
   const callId = str(input.tool_use_id)
@@ -52,6 +64,7 @@ export function lifecycle(
     sessionId,
     agentId,
     at: Date.now(),
+    turnId: agentId === 'main' ? str(input.turn_id ?? input.prompt_id) : undefined,
     kind: 'activity',
     project: str(basename(str(input.cwd, 4000) ?? '')),
     model: str(input.model),
@@ -62,6 +75,7 @@ export function lifecycle(
     return [
       {
         ...e,
+        unlinked: true,
         message: [event, str(input.agent_type), str(input.status), prompt]
           .filter(Boolean)
           .join(' · ')
@@ -69,7 +83,11 @@ export function lifecycle(
       },
     ]
   }
-  if (agentId !== 'main') e.parentId = str(input.parent_agent_id)
+  if (agentId !== 'main') {
+    e.parentId = str(input.parent_agent_id)
+    const child = str(input.child_session_id) ?? (caller ? source : undefined)
+    if (child && child !== sessionId) e.childSessionId = child
+  }
   switch (event) {
     case 'UserPromptSubmit':
     case 'SubagentStart':
@@ -81,21 +99,43 @@ export function lifecycle(
           parentId: agentId === 'main' ? undefined : (str(input.parent_agent_id) ?? 'main'),
         },
       ]
+    case 'Idle':
+    case 'SessionEnd':
     case 'SubagentStop':
-    case 'Stop':
+    case 'Stop': {
+      const failed = [
+        'error',
+        'failed',
+        'aborted',
+        'abort',
+        'timeout',
+        'cancelled',
+        'canceled',
+        'interrupted',
+      ].includes(String(input.status))
       return [
         {
           ...e,
-          kind: ['error', 'failed', 'aborted'].includes(String(input.status))
-            ? 'failed'
-            : 'completed',
+          durationMs: elapsed(input.duration_ms ?? input.durationMs),
+          kind: failed ? 'failed' : 'completed',
+          fallback: event === 'Idle' || event === 'SessionEnd' || undefined,
           instructions: prompt,
-          message: text(input.last_assistant_message),
+          message:
+            text(input.last_assistant_message) ??
+            (!failed && agentId === 'main' ? waitingForPrompt : undefined),
         },
       ]
+    }
     case 'StopFailure':
     case 'Interrupt':
-      return [{ ...e, kind: 'failed', message: text(input.error) ?? String(event) }]
+      return [
+        {
+          ...e,
+          kind: 'failed',
+          durationMs: elapsed(input.duration_ms ?? input.durationMs),
+          message: text(input.error) ?? String(event),
+        },
+      ]
     case 'PreToolUse':
     case 'PostToolUse':
     case 'PostToolUseFailure': {
@@ -117,7 +157,12 @@ export function lifecycle(
               ...e,
               id: id + '-task',
               kind: 'assigned',
+              durationMs: elapsed(response.totalDurationMs),
               agentId: child,
+              childSessionId:
+                str(response.child_session_id ?? response.childSessionId) ??
+                (toolName === 'spawn_agent' ? child : undefined),
+              turnId: undefined,
               parentId: agentId,
               instructions: text(args.prompt) ?? text(args.message) ?? text(response.prompt),
               name: str(args.subagent_type) ?? str(args.agent_type),

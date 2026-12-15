@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronRight, Copy, X } from 'lucide-react'
-import { flow, type Agent, type Session } from './events'
-import { action, type Context } from './monitor'
-import { duration, Sprite, StatusIcon, time, tint, ToolIcon } from './visuals'
+import { flow, windowUsage, type Agent, type Session } from './events'
+import { CaptureSettings } from './capture'
+import { action, UnidentifiedActivity, type Context } from './monitor'
+import { agentDuration, Sprite, StatusIcon, time, tint, ToolIcon } from './visuals'
 
 export function Dialog({
   close,
@@ -61,17 +62,20 @@ export function CopyButton({ value }: { value: string }) {
   )
 }
 export function AgentDetails({
+  demo,
   a,
   s,
   ctx,
   inspect,
 }: {
+  demo: boolean
   a: Agent
   s: Session
   ctx: Context
   inspect: () => void
 }) {
   const parent = s.agents.find((b) => b.id === a.parentId)
+  const usage = windowUsage(a, ctx.now, ctx.span)
   const children = s.agents.filter((b) => b.parentId === a.id)
   const latest = a.events.findLast((e) => e.kind !== 'assigned') ?? a.events.at(-1)!
   const link = (agent: Agent) => (
@@ -101,20 +105,37 @@ export function AgentDetails({
         <code>{a.id}</code>
         <CopyButton value={a.id} />
       </div>
+      {a.status === 'unknown' && (
+        <p className="block">
+          No events for five minutes. The agent may still be working. Duration ends at the last
+          observed event.
+        </p>
+      )}
       <div className="properties">
         <span>
-          Duration<b>{duration((a.end ?? ctx.now) - a.start)}</b>
+          Turn duration<b>{agentDuration(a, ctx.now)}</b>
         </span>
         <span>
-          Tokens
-          <b>{a.events.some((e) => e.tokens !== undefined) ? a.tokens.toLocaleString() : '—'}</b>
+          Tokens · {ctx.span / 60000} min
+          <b>{usage.total?.toLocaleString() ?? 'Unreported'}</b>
         </span>
         <span>
           Model<b>{a.model || '—'}</b>
         </span>
       </div>
+      {!a.timed && <p className="block">No start time or duration was reported for this agent.</p>}
+      {a.events.some((e) => e.tokenTotal !== undefined) && (
+        <p className="session-usage">
+          Session total for this agent <b>{a.tokens.toLocaleString()} tokens</b>
+        </p>
+      )}
       <h3>Instructions{a.instructions && <CopyButton value={a.instructions} />}</h3>
-      <div className="block">{a.instructions || 'No instructions captured for this agent.'}</div>
+      {a.instructions && <div className="block">{a.instructions}</div>}
+      {demo ? (
+        !a.instructions && <p className="block">No sample instructions.</p>
+      ) : (
+        <CaptureSettings agent={a} toolName={s.tool} />
+      )}
       <h3>
         Progress{' '}
         <span className="push">
@@ -165,8 +186,9 @@ export function SessionDetails({ s, ctx }: { s: Session; ctx: Context }) {
         <code>{s.id}</code>
         <CopyButton value={s.id} />
       </div>
-      <p>Started {new Date(s.start).toLocaleString()}</p>
-      <h3>Agent flow</h3>
+      <p>First event {new Date(s.start).toLocaleString()}</p>
+      <UnidentifiedActivity sessions={[s]} />
+      {s.agents.length > 0 && <h3>Agent flow</h3>}
       {flow(s.agents).map(({ agent: a, depth }) => (
         <button
           key={a.key}
