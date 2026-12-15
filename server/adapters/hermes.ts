@@ -1,0 +1,88 @@
+import type { Adapter } from './types.ts'
+import { hookSettings } from './configuration.ts'
+import { randomUUID } from 'node:crypto'
+import { basename } from 'node:path'
+import type { AgentEvent } from '../../src/events.ts'
+import type { Input } from './types.ts'
+import { object, str } from './lifecycle.ts'
+const name = 'Hermes Agent'
+export const hermes: Adapter = {
+  info: {
+    id: 'hermes',
+    name,
+    description: 'Delegated goals, child agents, tool calls and outcomes.',
+    next: 'Run hermes chat in a terminal and approve the Relay hooks when prompted.',
+  },
+  detection: {
+    path: '.hermes/config.yaml',
+    home: 'HERMES_HOME',
+    commands: { hermes: 'CLI' },
+    app: { mac: 'Hermes', windows: 'Hermes', exe: 'Hermes.exe' },
+  },
+  configure: hookSettings({
+    format: 'yaml',
+    handler: 'command',
+    events: [
+      'on_session_start',
+      'subagent_start',
+      'on_tool_start',
+      'post_tool_call',
+      'subagent_stop',
+      'on_session_end',
+    ],
+  }),
+  normalize: hermesEvents,
+  // Older databases store the same child session key in agentId only.
+  restore: (e) => (e.parentId && !e.childSessionId ? { ...e, childSessionId: e.agentId } : e),
+}
+function hermesEvents(raw: Input, capture: boolean): AgentEvent[] {
+  const extra = object(raw.extra)
+  const session = str(raw.session_id) ?? str(extra.parent_session_id)
+  if (!session) return []
+  const child = str(extra.child_session_id) ?? str(extra.child_subagent_id)
+  const event = raw.hook_event_name
+  const e: AgentEvent = {
+    id: randomUUID(),
+    tool: name,
+    at: Date.now(),
+    sessionId: str(extra.conversation_id) ?? session,
+    agentId: child ?? session,
+    model: str(extra.model),
+    project: str(basename(str(raw.cwd, 4000) ?? '')),
+    kind: 'activity',
+  }
+  if (event === 'subagent_start' || event === 'subagent_stop') {
+    if (!child) return [{ ...e, message: 'Unlinked subagent event · ' + event }]
+    e.childSessionId = child
+    e.parentId = session
+    e.name = str(extra.child_role)
+    if (event === 'subagent_start')
+      return [
+        { ...e, kind: 'started', instructions: capture ? str(extra.child_goal, 32000) : undefined },
+      ]
+    return [
+      {
+        ...e,
+        kind: extra.child_status === 'completed' ? 'completed' : 'failed',
+        message: (capture ? str(extra.child_summary, 32000) : undefined) ?? str(extra.child_status),
+      },
+    ]
+  }
+  if (event === 'on_session_start') return [{ ...e, kind: 'started' }]
+  if (event === 'on_session_end') {
+    if (!extra.completed && !extra.interrupted && !extra.failed) return []
+    return [{ ...e, kind: extra.failed || extra.interrupted ? 'failed' : 'completed' }]
+  }
+  if (event !== 'on_tool_start' && event !== 'post_tool_call') return []
+  const args = object(raw.tool_input)
+  e.action = str(raw.tool_name)
+  e.message = [
+    event === 'on_tool_start' ? 'Started' : (str(extra.status) ?? 'Finished'),
+    e.action,
+    capture ? str(args.command ?? args.path, 32000) : undefined,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 32000)
+  return [e]
+}

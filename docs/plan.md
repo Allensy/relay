@@ -1,0 +1,24 @@
+# Relay implementation plan
+
+1. Define a versioned event format for runs, parent links, status, activity and incremental token usage. Accept local HTTP submissions, persist them in SQLite and stream updates.
+2. Translate Claude Code lifecycle hooks and Codex JSONL into that format. Document a minimal sender for other tools.
+3. Build a responsive monitor with a time-aligned agent view, filters, activity, agent details and session history. Keep simulated events separate from captured data.
+4. Package setup, privacy guidance, extension examples and automated checks with the source.
+
+Acceptance requires a new event to appear without a refresh, duplicates to count once, concurrent agents and failures to be distinguishable, and history to survive restart. Verify with unit and integration fixtures, type checking, a production build and headless browser checks against the running app on desktop and mobile.
+
+## Cross-platform setup
+
+1. Detect tool executables, desktop apps and existing configuration on the Relay host. Distinguish software presence, saved hooks and observed traffic. Start on captured data with an explicit demo option.
+2. Offer independent setup for Claude Code, Codex, Cursor, VS Code with Copilot and Hermes Agent. Require a local confirmation for each change, preserve other settings, and provide a way to remove Relay hooks. Keep the hosted preview read-only for setup.
+3. Normalize native events through the existing bridge. Document platform and event limitations. Ship a prebuilt local package and source.
+
+Acceptance requires multiple tools to coexist, opt-in text capture, no disclosure of configuration contents, preservation of unrelated hooks and no edits from a remote preview. Verify with platform fixtures, temporary user homes, native-format events, an end-to-end browser flow, a release smoke test and repository checks.
+
+## Adapter architecture and setup guide
+
+1. Move the project to Dev under the workspace root, preserving the database, source and launchers.
+2. Put each provider's discovery rules, configuration schema and native event translation behind a typed adapter. Route dashboard, HTTP, configuration CLI and bridge operations through a registry-backed integration service. Keep file protection and transport shared.
+3. Use one installation guide. Show only the approval or activation details that vary by provider. Document the adapter contract and refresh both archives.
+
+Acceptance requires all five providers to retain existing commands and opt-in capture, safe settings round trips and scoped identities. A test-only provider must work without edits to service logic. Run the existing suites, adapter and UI regression tests, package checks and a fresh archive smoke test through the local server.

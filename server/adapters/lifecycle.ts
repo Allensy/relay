@@ -1,0 +1,135 @@
+import { randomUUID, createHash } from 'node:crypto'
+import { basename } from 'node:path'
+import type { Input } from './types.ts'
+import type { AgentEvent } from '../../src/events.ts'
+
+export function str(value: unknown, max = 200) {
+  return typeof value === 'string' && value.trim() ? value.slice(0, max) : undefined
+}
+export function object(value: unknown): Input {
+  if (typeof value === 'string') {
+    try {
+      return object(JSON.parse(value))
+    } catch {
+      return {}
+    }
+  }
+  return value && typeof value === 'object' ? (value as Input) : {}
+}
+
+export const lifecycleEvents = [
+  'UserPromptSubmit',
+  'SubagentStart',
+  'PreToolUse',
+  'PostToolUse',
+  'SubagentStop',
+  'Stop',
+]
+export function lifecycle(
+  tool: string,
+  input: Input,
+  capture: boolean,
+  transcript?: string,
+): AgentEvent[] {
+  const sessionId = str(input.session_id)
+  if (!sessionId) throw Error('Missing session_id')
+  const agentId = str(input.agent_id) || 'main'
+  const event = input.hook_event_name
+  const toolName = str(input.tool_name)
+  const callId = str(input.tool_use_id)
+  const args = object(input.tool_input)
+  const response = object(input.tool_response)
+  const text = (value: unknown) => (capture ? str(value, 32000) : undefined)
+  const prompt = text(input.prompt) ?? text(input.instructions) ?? text(transcript)
+  const id = callId
+    ? createHash('sha256')
+        .update(JSON.stringify([agentId, event, callId]))
+        .digest('hex')
+    : randomUUID()
+  const e: AgentEvent = {
+    id,
+    tool,
+    sessionId,
+    agentId,
+    at: Date.now(),
+    kind: 'activity',
+    project: str(basename(str(input.cwd, 4000) ?? '')),
+    model: str(input.model),
+    name: agentId === 'main' ? 'Main agent' : str(input.agent_type),
+  }
+  if ((event === 'SubagentStart' || event === 'SubagentStop') && !str(input.agent_id)) {
+    // Never finish a parent or guess a sibling's identity when a host omits the child ID.
+    return [
+      {
+        ...e,
+        message: [event, str(input.agent_type), str(input.status), prompt]
+          .filter(Boolean)
+          .join(' · ')
+          .slice(0, 32000),
+      },
+    ]
+  }
+  if (agentId !== 'main') e.parentId = str(input.parent_agent_id)
+  switch (event) {
+    case 'UserPromptSubmit':
+    case 'SubagentStart':
+      return [
+        {
+          ...e,
+          kind: 'started',
+          instructions: prompt,
+          parentId: agentId === 'main' ? undefined : (str(input.parent_agent_id) ?? 'main'),
+        },
+      ]
+    case 'SubagentStop':
+    case 'Stop':
+      return [
+        {
+          ...e,
+          kind: ['error', 'failed', 'aborted'].includes(String(input.status))
+            ? 'failed'
+            : 'completed',
+          instructions: prompt,
+          message: text(input.last_assistant_message),
+        },
+      ]
+    case 'StopFailure':
+    case 'Interrupt':
+      return [{ ...e, kind: 'failed', message: text(input.error) ?? String(event) }]
+    case 'PreToolUse':
+    case 'PostToolUse':
+    case 'PostToolUseFailure': {
+      const label =
+        event === 'PreToolUse' ? 'Started' : event === 'PostToolUse' ? 'Finished' : 'Failed'
+      const detail =
+        text(args.command) ?? text(args.file_path) ?? text(args.description) ?? text(args.query)
+      const activity: AgentEvent = {
+        ...e,
+        action: toolName,
+        message: [label, toolName, detail].filter(Boolean).join(' ').slice(0, 32000),
+      }
+      if (event === 'PostToolUse' && ['Agent', 'Task', 'spawn_agent'].includes(toolName ?? '')) {
+        const child = str(response.agentId) ?? str(response.agent_id)
+        if (child && child !== agentId) {
+          return [
+            activity,
+            {
+              ...e,
+              id: id + '-task',
+              kind: 'assigned',
+              agentId: child,
+              parentId: agentId,
+              instructions: text(args.prompt) ?? text(args.message) ?? text(response.prompt),
+              name: str(args.subagent_type) ?? str(args.agent_type),
+              model: str(response.resolvedModel) ?? str(args.model),
+              message: capture ? str(args.description) : undefined,
+            },
+          ]
+        }
+      }
+      return [activity]
+    }
+    default:
+      return []
+  }
+}

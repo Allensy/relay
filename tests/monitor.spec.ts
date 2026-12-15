@@ -1,0 +1,149 @@
+import { test, expect } from '@playwright/test'
+
+test('monitor, inspect, search, filter and navigate sessions at desktop and mobile widths', async ({
+  page,
+}) => {
+  const errors: Error[] = []
+  page.on('pageerror', (error) => errors.push(error))
+  await page.goto('/')
+  await expect(page.getByRole('switch')).not.toBeChecked()
+  await expect(page.locator('.agent')).toHaveCount(0)
+  await page.getByText('Explore demo').click()
+  await expect(page.locator('.live')).toHaveText('Demo')
+  await expect(page.locator('.agent')).toHaveCount(12)
+  for (const width of [1440, 1024, 820, 600, 390, 320]) {
+    await page.setViewportSize({ width, height: 860 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    expect(
+      await page.locator('.label').evaluateAll((labels) =>
+        labels.every((label) => {
+          const rect = label.getBoundingClientRect(),
+            row = label.closest('.row')!.getBoundingClientRect()
+          return rect.left >= row.left && rect.right <= row.right
+        }),
+      ),
+    ).toBe(true)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.locator('.agent').filter({ hasText: 'Auth refactor' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Replace the legacy token middleware')
+  await expect(dialog).toContainText('68%')
+  expect(
+    await dialog
+      .locator('.event')
+      .first()
+      .evaluate((row) => row.clientHeight),
+  ).toBeLessThan(150)
+  await dialog.getByText('Orchestrator').click()
+  await expect(dialog).toContainText('Subagents')
+  await page.keyboard.press('Escape')
+  await page.getByTitle('List view').click()
+  await expect(page.locator('.task-preview').nth(2)).toContainText(
+    'Replace the legacy token middleware',
+  )
+  await page.getByTitle('Search agents').click()
+  await page.locator('input').fill('failed')
+  await expect(page.locator('.agent')).toHaveCount(1)
+  await page.getByTitle('Close search').click()
+  await page.getByLabel('Filter tools').selectOption('Codex')
+  await expect(page.locator('.agent')).toHaveCount(4)
+  await page.locator('.group-title').click()
+  await expect(page.locator('.agent')).toHaveCount(0)
+  await page.getByTitle('Pause feed').click()
+  await expect(page.getByText('Feed paused')).toBeVisible()
+  await page.getByTitle('Resume feed').click()
+  await page.getByRole('link', { name: 'Sessions' }).click()
+  await page.getByText('auth-service', { exact: false }).click()
+  await expect(dialog).toContainText('Agent flow')
+  await page.getByTitle('Close', { exact: true }).click()
+  await page.getByRole('link', { name: 'Integrations' }).click()
+  await page.getByRole('button', { name: 'Connect Hermes Agent' }).click()
+  await expect(dialog).toContainText('.hermes/config.yaml')
+  await expect(dialog.getByRole('checkbox')).not.toBeChecked()
+  await dialog.getByRole('checkbox').check()
+  await dialog.getByText('Install hooks').click()
+  await expect(dialog.getByRole('status')).toContainText('Hooks saved')
+  await dialog.getByTitle('Close').click()
+  await page.reload()
+  await page.getByRole('button', { name: 'Manage Hermes Agent' }).click()
+  await expect(dialog.getByRole('checkbox')).toBeChecked()
+  await dialog.getByText('Disconnect').click()
+  await dialog.getByText('Confirm removal').click()
+  await expect(dialog.getByRole('status')).toContainText('hooks removed')
+  await dialog.getByTitle('Close').click()
+  await page.getByText('View API').click()
+  await expect(dialog.locator('pre')).toContainText('/api/v1/events')
+  expect(errors).toEqual([])
+})
+
+test('submitted assignments, progress and final status reach the browser in real time', async ({
+  page,
+  request,
+}) => {
+  await page.goto('/')
+  await expect(page.getByText('Connect your tools')).toBeVisible()
+  const send = async (id: string, extra: object) => {
+    const res = await request.post('/api/v1/events', {
+      data: {
+        id,
+        tool: 'My Tool',
+        sessionId: 'test-session',
+        agentId: 'child-1',
+        name: 'Research',
+        kind: 'started',
+        ...extra,
+      },
+    })
+    expect(res.status()).toBe(201)
+  }
+  await send('a', { agentId: 'root', name: 'Driver' })
+  await send('b', { parentId: 'root', instructions: 'Find API handlers' })
+  await send('c', { parentId: 'root', agentId: 'child-2', instructions: 'Read changelog' })
+  await expect(page.locator('.agent')).toHaveCount(3)
+  await page.locator('.agent').filter({ hasText: 'hild-1' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Find API handlers')
+  await expect(dialog).not.toContainText('Read changelog')
+  await send('d', { kind: 'activity', progress: 63, message: 'Found 4 handlers', tokens: 425 })
+  await expect(dialog).toContainText('63%')
+  await expect(dialog).toContainText('Found 4 handlers')
+  await send('e', { kind: 'failed', message: 'Test failure' })
+  await expect(dialog.locator('.badge')).toHaveText('failed')
+  await page.reload()
+  await expect(page.locator('.agent')).toHaveCount(3)
+  await expect(page.locator('.metric').last()).toContainText('425')
+})
+
+test('one shared setup guide covers a server-supplied catalog on desktop and mobile', async ({
+  page,
+}) => {
+  await page.route('**/api/v1/integrations', async (route) => {
+    const res = await route.fetch()
+    const inventory = await res.json()
+    inventory.catalog.push({
+      id: 'example',
+      name: 'Example',
+      description: 'One more source',
+      next: 'Enable example events.',
+    })
+    await route.fulfill({ json: { ...inventory, local: false, tools: [] } })
+  })
+  await page.goto('/#Integrations')
+  await expect(page.getByRole('button', { name: 'Setup guide' })).toHaveCount(1)
+  await expect(page.locator('.activation')).toHaveCount(6)
+  await expect(page.getByText('Enable example events.')).toBeVisible()
+  await expect(page.locator('.activation').filter({ hasText: 'hermes chat' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Connect Example' })).toHaveCount(0)
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 820 })
+    await page.getByRole('button', { name: 'Setup guide' }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('Start Relay locally')
+    await expect(dialog).toContainText('Connect your tools')
+    await expect(dialog).toContainText('Confirm activity')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+})

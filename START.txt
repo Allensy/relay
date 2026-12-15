@@ -1,0 +1,21 @@
+Relay | Local setup
+
+1. Install Node.js 24 or newer from https://nodejs.org/en/download.
+2. Keep this entire folder in a permanent location such as ~/Dev/Relay on macOS.
+   Tool connections use this path until you update or disconnect them.
+3. On Mac, open Start Relay.command. On Windows, open Start Relay.cmd.
+   On Linux or any platform, open a terminal in this folder and run
+
+       node server/main.ts
+
+   Leave that terminal open. No dependency installation or build is required.
+4. Visit http://127.0.0.1:3000 and select Connect for each tool you use.
+   Turn on text capture if you want to see instructions. It is off by default
+   because commands and replies may include secrets. Review the displayed
+   settings file, then select Install hooks. Approve hooks inside each tool.
+5. Start a new agent session and check Integrations for its last event.
+   For Hermes, use hermes chat to review the individual hook prompts.
+
+To remove a connection, use Integrations > Manage > Disconnect before moving
+or deleting Relay. Config backups and stored event history remain on disk.
+Stop the server by pressing Ctrl+C in its terminal.
