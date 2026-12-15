@@ -1,4 +1,7 @@
-Relay | Local setup
+Relay | Portable archive setup
+
+Using a Git checkout or GitHub source ZIP? Follow the quick start in README.md
+to install dependencies and build the interface first.
 
 1. Install Node.js 24 or newer from https://nodejs.org/en/download.
 2. Keep this entire folder in a permanent location such as ~/Dev/Relay on macOS.

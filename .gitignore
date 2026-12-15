@@ -6,3 +6,7 @@ test-results/
 *.sqlite*
 .env*
 release/
+*.bak
+*.log
+.DS_Store
+mise.local.toml

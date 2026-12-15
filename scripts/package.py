@@ -6,9 +6,14 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "release" / "relay-local.zip"
 OUT.parent.mkdir(exist_ok=True)
 
-files = [
+project_files = [
     "package.json", "package-lock.json", "LICENSE", "README.md", "START.txt",
-    "Start Relay.command", "Start Relay.cmd", "docs/events.md",
+    "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md",
+    "Start Relay.command", "Start Relay.cmd",
+]
+
+files = project_files + [
+    "docs/setup.md", "docs/events.md", "public/mark.svg",
     "docs/monitor.png", "docs/task.png", "src/events.ts", "src/integrations.ts",
     "node_modules/yaml/package.json", "node_modules/yaml/LICENSE",
     "docs/lobe-icons-LICENSE",
@@ -35,13 +40,13 @@ print(OUT)
 # Only include project files. A checkout can also contain private event logs,
 # settings backups and local environment files.
 source = OUT.with_name("relay-source.zip")
-entries = [
+entries = project_files + [
     ".prettierrc", ".gitignore", ".gitattributes", "index.html", "tsconfig.json", "playwright.config.ts",
-    "package.json", "package-lock.json", "LICENSE", "README.md", "START.txt",
-    "Start Relay.command", "Start Relay.cmd",
+    ".github/CODEOWNERS", ".github/PULL_REQUEST_TEMPLATE.md", ".github/rulesets/main.json",
 ]
 for folder, patterns in {
     ".github/workflows": ["*.yml"],
+    ".github/ISSUE_TEMPLATE": ["*.yml"],
     "docs": ["*.md", "*.png", "*-LICENSE"],
     "public": ["*.svg"],
     "scripts": ["*.py"],

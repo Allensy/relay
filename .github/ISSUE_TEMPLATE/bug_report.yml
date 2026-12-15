@@ -1,0 +1,34 @@
+name: Bug report
+description: Report a problem with setup, a missing event, or the dashboard.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use fictional data. Remove local paths, credentials, and assignment text.
+        For security concerns, follow [SECURITY.md](https://github.com/Allensy/relay/blob/main/SECURITY.md).
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include your OS, Node.js version, and Relay version or commit.
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Tool and version
+      description: Include where the agent ran and whether it used hooks, JSONL, or the API.
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal synthetic event if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and observed behavior
+      description: For missing activity, include the status shown under Integrations.
+    validations:
+      required: true

@@ -1,0 +1,21 @@
+name: Feature or integration request
+description: Suggest a new tool or a change to how Relay monitors work.
+body:
+  - type: textarea
+    id: use_case
+    attributes:
+      label: What are you trying to monitor?
+      description: Describe the task and what is missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What should Relay show or do?
+    validations:
+      required: true
+  - type: textarea
+    id: provider
+    attributes:
+      label: Tool documentation or example events
+      description: For integrations, link to the tool's hook or API documentation. Use only fictional examples.

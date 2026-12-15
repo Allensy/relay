@@ -1,7 +1,13 @@
 {
   "name": "relay-agent-monitor",
   "version": "0.1.0",
-  "description": "Local-first timeline and event monitor for AI agents",
+  "description": "A local dashboard for AI subagents. Follow assignments, tool calls, and handoffs across Claude Code, Codex, Hermes Agent, Cursor, and GitHub Copilot.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Allensy/relay.git"
+  },
+  "bugs": "https://github.com/Allensy/relay/issues",
+  "homepage": "https://github.com/Allensy/relay#readme",
   "private": true,
   "type": "module",
   "engines": {
