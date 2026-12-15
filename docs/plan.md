@@ -81,3 +81,7 @@ This supersedes the earlier requirement to display every stop as a child.
 ## Run token usage in agent details
 
 Use each agent’s normalized usage events to show measured tokens for its latest run independently of the monitor window. Explain the dashboard calculation in a tooltip accessible by pointer, keyboard and touch. Verify resumed sessions, repeated start signals, late reports, missing and zero usage, and filter changes through the monitor.
+
+## Gemini CLI
+
+Register Gemini with shared detection, setup and capture controls. Translate native turn and tool hooks. Use session-matched JSONL recordings for usage and require explicit subagent metadata for child identity. Verify setup through the dashboard and bridge, replay updated records, and check that disabled capture, unrelated recordings and ordinary tools produce no extra text or agents.

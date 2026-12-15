@@ -7,6 +7,7 @@ flowchart LR
   Tool[Agent tool] -->|Hook JSON or CLI JSONL| Bridge[Bridge CLI]
   Bridge -->|Native input| Adapters[Provider adapters]
   Records[(Local transcripts and databases)] -->|Read matching records| Adapters
+  Gemini[Gemini CLI worker recording] -->|Session ID and explicit parent link| Adapters
   Adapters -->|Normalized events| Bridge
   Bridge -->|POST events| API[Local HTTP server]
   Custom[Custom sender] -->|POST events| API
@@ -83,6 +84,7 @@ The shared recovery rules require a completion or interruption marker at least a
 | --- | --- |
 | [Claude Code](../server/adapters/claude-records.ts) | Reads project and subagent JSONL separately. Counts each model request once, including cache reads and writes. An assistant end reason or idle notification can confirm completion. A tool call alone leaves the turn open. |
 | [Codex](../server/adapters/codex-recovery.ts) | Looks up the thread UUID in the latest versioned state database or matches the rollout filename by date. Uses the latest turn marker and the thread's cumulative total. |
+| [Gemini CLI](../server/adapters/gemini-records.ts) | At hook time, sums reported message totals once per message ID in the matching JSONL recording. Child records must identify the parent session and worker. Relay reads child objectives only when capture is enabled. |
 | [Hermes](../server/adapters/hermes-records.ts) | Uses per-request hooks and the matching session in `state.db`. Reads input, output and separate cache counters. Checks the latest assistant finish reason or an explicit session outcome. |
 | [Cursor](../server/adapters/cursor-records.ts) | Reads positive assistant message counts from `cursorDiskKV` in the local editor database. A final `turn_ended` record can confirm the result. When the marker lacks a timestamp, the transcript modification time is the upper bound. Context size and placeholder zeros do not establish usage. |
 | [Copilot](../server/adapters/copilot-records.ts) | Reads CLI `session-state/<id>/events.jsonl` by agent ID. Prefers usage records over assistant usage or attributable shutdown metrics. Checks idle, final response and child outcomes. VS Code chat snapshots and edits can supply main-agent counts and completion times. |

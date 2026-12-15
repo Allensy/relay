@@ -5,7 +5,7 @@ body:
     attributes:
       value: |
         Use fictional data. Remove local paths, credentials, and assignment text.
-        For security concerns, follow [SECURITY.md](https://github.com/Allensy/relay/blob/main/SECURITY.md).
+        For security concerns, follow [SECURITY.md](https://github.com/Allensy/subagent-radar/blob/main/SECURITY.md).
   - type: input
     id: environment
     attributes:

@@ -1,4 +1,4 @@
-# Relay code of conduct
+# Subagent Radar code of conduct
 
 People of all backgrounds and experience levels are welcome. These expectations apply in issues, pull requests, and other project spaces.
 

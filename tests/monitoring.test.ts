@@ -13,7 +13,8 @@ const base: AgentEvent = {
 }
 const end: AgentEvent = { ...base, id: 'end', kind: 'completed', at: 5000 }
 
-for (const { id, name: tool } of integrations.catalog) {
+// Gemini uses recording-based delegation, exercised in gemini.test.ts.
+for (const { id, name: tool } of integrations.catalog.filter((tool) => tool.id !== 'gemini')) {
   test(
     tool + ' separates orphan stops, honors measured times and preserves nested dispatches',
     () => {
@@ -68,7 +69,9 @@ for (const { id, name: tool } of integrations.catalog) {
       assert.equal(missing.status, 'completed')
     },
   )
+}
 
+for (const { id, name: tool } of integrations.catalog) {
   test(tool + ' excludes historical counters, retries and samples outside the window', () => {
     const agentId = id === 'hermes' ? base.sessionId : 'main'
     const history: AgentEvent[] = [
