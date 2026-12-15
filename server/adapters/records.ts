@@ -32,6 +32,25 @@ export function time(value: unknown) {
   return count(value) ?? Date.parse(str(value) ?? '')
 }
 
+export type Measurement = { tokens: number; at: number }
+
+// Undated requests contribute to the session total only. Readers retain
+// the numeric summary in the cache, never the individual request records.
+export function summarize(records: Iterable<Measurement>, since?: number): Snapshot {
+  let total: number | undefined
+  let recent: number | undefined
+  let measuredAt: number | undefined
+  for (const row of records) {
+    total = (total ?? 0) + row.tokens
+    if (since !== undefined && row.at >= since) {
+      recent = (recent ?? 0) + row.tokens
+      measuredAt = Math.max(measuredAt ?? 0, row.at)
+    }
+  }
+  if (total === undefined || !Number.isSafeInteger(total)) return {}
+  return { total, measuredAt, baseline: recent === undefined ? undefined : total - recent }
+}
+
 export function safeId(id: string) {
   return /^[\w-]{1,200}$/.test(id)
 }

@@ -10,7 +10,7 @@ import {
   Plug,
   Plus,
 } from 'lucide-react'
-import { withActivityStatus, projectEvents, type Session, type Agent } from './events'
+import { flow, withActivityStatus, projectEvents, type Session, type Agent } from './events'
 import { useStream } from './useStream'
 import { demoEvents } from './demo'
 import { appearance, Metrics, ToolIcon } from './visuals'
@@ -74,7 +74,11 @@ function App() {
     () =>
       sessions
         .filter((s) => !tool || s.tool === tool)
-        .map((s) => ({ ...s, agents: s.agents.filter((a) => !a.end || a.end >= now - span) }))
+        .map((s) => ({
+          ...s,
+          tree: flow(s.agents),
+          agents: s.agents.filter((a) => a.start <= now && (!a.end || a.end >= now - span)),
+        }))
         .filter((s) => s.agents.length),
     [tool, sessions, span, second],
   )
@@ -84,6 +88,7 @@ function App() {
 
   const ctx = {
     now,
+    span,
     select,
     duplicate: (a: Agent) => (names.get(a.name) ?? 0) > 1,
     look: (a: Agent) => looks.get(a.key) ?? appearance(a, 0),

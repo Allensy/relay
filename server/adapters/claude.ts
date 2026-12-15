@@ -3,9 +3,10 @@ import { hookSettings } from './configuration.ts'
 import { createHash } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { lifecycle, lifecycleEvents, object, str } from './lifecycle.ts'
-import { claudeTotal, recoverClaude } from './claude-records.ts'
+import { claudeSnapshot, recoverClaude } from './claude-records.ts'
 
-const name = 'Claude Code'
+import { providers } from '../../src/integrations.ts'
+const name = providers.claude
 export const claude: Adapter = {
   info: {
     id: 'claude',
@@ -28,7 +29,7 @@ export const claude: Adapter = {
     events: [...lifecycleEvents, 'PostToolUseFailure', 'StopFailure', 'Interrupt', 'Notification'],
   }),
   recover: recoverClaude,
-  tokenTotal: claudeTotal,
+  snapshot: claudeSnapshot,
   transcript: {
     path(input) {
       const id = str(input.agent_id)

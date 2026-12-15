@@ -4,6 +4,8 @@ import { reconcile, type Snapshot } from '../recovery.ts'
 import { object, str } from './lifecycle.ts'
 import {
   count,
+  summarize,
+  type Measurement,
   editorHome,
   folders,
   locateRecord,
@@ -21,11 +23,12 @@ function sum(values: Iterable<number>) {
   return count(total)
 }
 
-function cliReader(agentId: string): Reader {
-  const records = new Map<string, number>()
-  const calls = new Map<string, number>()
+function cliReader(agentId: string, since?: number): Reader {
+  const records = new Map<string, Measurement>()
+  const calls = new Map<string, Measurement>()
   let shutdown: number | undefined
   let turn: Snapshot['turn']
+  let promptAt: number | undefined
   let delegated = false
   let finalMessage = false
   return {
@@ -43,12 +46,13 @@ function cliReader(agentId: string): Reader {
         case 'assistant.usage': {
           const total = usage(data.usage ?? data)
           if (id && total !== undefined)
-            (row.type === 'session.usage_record' ? records : calls).set(id, total)
+            (row.type === 'session.usage_record' ? records : calls).set(id, { tokens: total, at })
           break
         }
         case 'user.message':
         case 'assistant.turn_start':
         case 'subagent.started':
+          if (row.type !== 'assistant.turn_start' && Number.isFinite(at)) promptAt = at
           turn = undefined
           finalMessage = false
           break
@@ -84,7 +88,14 @@ function cliReader(agentId: string): Reader {
       }
     },
     finish() {
-      return { turn, total: sum(records.values()) ?? sum(calls.values()) ?? shutdown }
+      const measured = summarize((records.size ? records : calls).values(), since ?? promptAt)
+      return {
+        turn,
+        durationMs:
+          turn && promptAt !== undefined && turn.at >= promptAt ? turn.at - promptAt : undefined,
+        ...measured,
+        total: measured.total ?? shutdown,
+      }
     },
   }
 }
@@ -113,7 +124,7 @@ function requestFields(row: Input): Request {
   }
 }
 
-function vscodeReader(): Reader {
+function vscodeReader(since: number): Reader {
   let requests: Request[] = []
   return {
     add(row) {
@@ -156,14 +167,24 @@ function vscodeReader(): Reader {
       }
     },
     finish() {
-      const total = sum(
-        requests.flatMap((r) => usage({ inputTokens: r.input, outputTokens: r.output }) ?? []),
+      const measured = summarize(
+        requests.flatMap((r) => {
+          const tokens = usage({ inputTokens: r.input, outputTokens: r.output })
+          return tokens === undefined
+            ? []
+            : [{ tokens, at: r.completed ?? (r.started ?? NaN) + (r.elapsed ?? 0) }]
+        }),
+        since,
       )
       const last = requests.at(-1)
       const at =
         last?.completed ??
         (last?.started && last.elapsed !== undefined ? last.started + last.elapsed : undefined)
-      return { total, turn: at ? { at, kind: last?.failed ? 'failed' : 'completed' } : undefined }
+      return {
+        ...measured,
+        durationMs: last?.elapsed,
+        turn: at ? { at, kind: last?.failed ? 'failed' : 'completed' } : undefined,
+      }
     },
   }
 }
@@ -175,7 +196,9 @@ export const recoverCopilot: NonNullable<Adapter['recover']> = async (home, host
     const { sessionId, agentId } = agent.events[0]
     if (!safeId(sessionId) || !safeId(agentId)) continue
     const path = join(dirname(home), 'session-state', sessionId, 'events.jsonl')
-    let snapshot = await readRecords(path, 'copilot:' + agentId, () => cliReader(agentId))
+    let snapshot = await readRecords(path, 'copilot:' + agentId + ':' + agent.start, () =>
+      cliReader(agentId, agent.timed ? agent.start : undefined),
+    )
     if (!snapshot && agentId === 'main') {
       if (!roots) {
         const base = editorHome(host, 'Code')
@@ -187,8 +210,8 @@ export const recoverCopilot: NonNullable<Adapter['recover']> = async (home, host
       }
       snapshot = await readRecords(
         await locateRecord(roots, sessionId + '.jsonl'),
-        'vscode',
-        vscodeReader,
+        'vscode:' + agent.start,
+        () => vscodeReader(agent.start),
       )
     }
     if (snapshot) updates.push(...reconcile(agent, snapshot))
@@ -196,11 +219,17 @@ export const recoverCopilot: NonNullable<Adapter['recover']> = async (home, host
   return updates
 }
 
-export const copilotTotal: NonNullable<Adapter['tokenTotal']> = async (input) => {
+export const copilotSnapshot: NonNullable<Adapter['snapshot']> = async (input) => {
   if (
-    !['agentStop', 'Stop', 'subagentStop', 'SubagentStop', 'sessionEnd'].includes(
-      String(input.hook_event_name),
-    )
+    ![
+      'userPromptSubmitted',
+      'UserPromptSubmit',
+      'agentStop',
+      'Stop',
+      'subagentStop',
+      'SubagentStop',
+      'sessionEnd',
+    ].includes(String(input.hook_event_name))
   )
     return
   const agent = str(input.agentId ?? input.agent_id)
@@ -209,5 +238,8 @@ export const copilotTotal: NonNullable<Adapter['tokenTotal']> = async (input) =>
   const snapshot = await readRecords(path, 'copilot:' + (agent ?? 'main'), () =>
     cliReader(agent ?? 'main'),
   )
-  return snapshot?.total ?? usage(agent ? input.agentUsage : input.sessionUsage)
+  return {
+    ...snapshot,
+    total: snapshot?.total ?? usage(agent ? input.agentUsage : input.sessionUsage),
+  }
 }

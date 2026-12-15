@@ -17,11 +17,22 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import { flow, type Agent, type AgentEvent, type Session } from './events'
-import { compact, duration, Sprite, StatusIcon, time, tint, ToolIcon, type Look } from './visuals'
+import { type flow, windowUsage, type Agent, type AgentEvent, type Session } from './events'
+import {
+  agentDuration,
+  compact,
+  duration,
+  Sprite,
+  StatusIcon,
+  time,
+  tint,
+  ToolIcon,
+  type Look,
+} from './visuals'
 
 export interface Context {
   now: number
+  span: number
   look: (a: Agent) => Look
   duplicate: (a: Agent) => boolean
   select: (a: Agent) => void
@@ -111,6 +122,11 @@ export function Activity({ agents, ctx }: { agents: Agent[]; ctx: Context }) {
   )
 }
 
+function formatUsage(agent: Agent, ctx: Context) {
+  const { total } = windowUsage(agent, ctx.now, ctx.span)
+  return total === undefined ? '—' : compact(total)
+}
+
 function Lane({ agent, ctx, span }: { agent: Agent; ctx: Context; span: number }) {
   const { now } = ctx
   const start = Math.max(0, Math.min(0.98, 1 - (now - agent.start) / span))
@@ -120,14 +136,12 @@ function Lane({ agent, ctx, span }: { agent: Agent; ctx: Context; span: number }
     <span className="track">
       <span
         className={'bar ' + agent.status}
-        title={agent.status + ' · ' + duration((agent.end ?? ctx.now) - agent.start)}
+        title={agent.status + ' · ' + agentDuration(agent, now)}
         style={{ left: start * 100 + '%', width: width * 100 + '%' }}
       >
         <span className={'label ' + (width < 0.21 ? (start > 0.5 ? 'before' : 'after') : '')}>
           <StatusIcon status={agent.status} />
-          <span>
-            {agent.status === 'unknown' ? 'Unknown' : duration((agent.end ?? now) - agent.start)}
-          </span>
+          <span>{agent.status === 'unknown' ? 'Unknown' : agentDuration(agent, now)}</span>
         </span>
       </span>
     </span>
@@ -140,7 +154,7 @@ export function Timeline({
   span,
   inspect,
 }: {
-  sessions: Session[]
+  sessions: (Session & { tree: ReturnType<typeof flow> })[]
   ctx: Context
   span: number
   inspect: (s: Session) => void
@@ -229,8 +243,8 @@ export function Timeline({
         )}
         {sessions.map((s) => {
           const closed = collapsed.includes(s.key)
-          const agents = s.agents.filter(match)
-          if (!agents.length) return null
+          const agents = new Set(s.agents.filter(match))
+          if (!agents.size) return null
           return (
             <div key={s.key}>
               <div className="group">
@@ -250,61 +264,61 @@ export function Timeline({
                   <span title={s.id}>{s.project || s.id}</span>
                 </button>
                 <button className="group-link" title="View session" onClick={() => inspect(s)}>
-                  {agents.length} agent{agents.length > 1 ? 's' : ''}
+                  {agents.size} agent{agents.size > 1 ? 's' : ''}
                   <ArrowRight size={13} />
                 </button>
               </div>
               {!closed &&
-                flow(agents).map(({ agent: a, depth, last }) => (
-                  <button
-                    key={a.key}
-                    className={'row agent ' + (depth ? 'child' : 'root')}
-                    style={tint(ctx.look(a).color)}
-                    onClick={() => ctx.select(a)}
-                    title={
-                      a.name + ' · ' + a.id + ' · ' + a.status + ' · ' + action(a.events.at(-1)!)
-                    }
-                  >
-                    <span className="name" style={{ paddingLeft: Math.min(depth, 3) * 17 }}>
-                      {depth > 0 && <i className={'branch ' + (last ? 'last' : '')} />}
-                      <Sprite look={ctx.look(a)} />
-                      <span>{a.name}</span>
-                      {ctx.duplicate(a) && <small title={a.id}>{a.id.slice(-6)}</small>}
-                    </span>
-                    <span className={'mobile-status ' + a.status} aria-label={a.status}>
-                      <StatusIcon status={a.status} />
-                    </span>
-                    {list ? (
-                      <span className="list-info">
-                        <span className={a.status}>
-                          <StatusIcon status={a.status} />
-                          {a.status}
-                        </span>
-                        <span>{a.progress !== undefined ? a.progress + '%' : '—'}</span>
-                        <span>{duration((a.end ?? ctx.now) - a.start)}</span>
-                        <span>
-                          {a.events.some((e) => e.tokens !== undefined) ? compact(a.tokens) : '—'}
-                        </span>
+                s.tree
+                  .filter(({ agent }) => agents.has(agent))
+                  .map(({ agent: a, depth, last }) => (
+                    <button
+                      key={a.key}
+                      className={'row agent ' + (depth ? 'child' : 'root')}
+                      style={tint(ctx.look(a).color)}
+                      onClick={() => ctx.select(a)}
+                      title={
+                        a.name + ' · ' + a.id + ' · ' + a.status + ' · ' + action(a.events.at(-1)!)
+                      }
+                    >
+                      <span className="name" style={{ paddingLeft: Math.min(depth, 3) * 17 }}>
+                        {depth > 0 && <i className={'branch ' + (last ? 'last' : '')} />}
+                        <Sprite look={ctx.look(a)} />
+                        <span>{a.name}</span>
+                        {ctx.duplicate(a) && <small title={a.id}>{a.id.slice(-6)}</small>}
                       </span>
-                    ) : (
-                      <Lane agent={a} ctx={ctx} span={span} />
-                    )}
-                    {list && (
-                      <span className="task-preview">
-                        <span>
-                          <b>Task</b>
-                          {a.instructions ?? 'No instructions captured'}
-                        </span>
-                        <span>
-                          <b>Latest</b>
-                          {action(
-                            a.events.findLast((e) => e.kind !== 'assigned') ?? a.events.at(-1)!,
-                          )}
-                        </span>
+                      <span className={'mobile-status ' + a.status} aria-label={a.status}>
+                        <StatusIcon status={a.status} />
                       </span>
-                    )}
-                  </button>
-                ))}
+                      {list ? (
+                        <span className="list-info">
+                          <span className={a.status}>
+                            <StatusIcon status={a.status} />
+                            {a.status}
+                          </span>
+                          <span>{a.progress !== undefined ? a.progress + '%' : '—'}</span>
+                          <span>{agentDuration(a, ctx.now)}</span>
+                          <span>{formatUsage(a, ctx)}</span>
+                        </span>
+                      ) : (
+                        <Lane agent={a} ctx={ctx} span={span} />
+                      )}
+                      {list && (
+                        <span className="task-preview">
+                          <span>
+                            <b>Task</b>
+                            {a.instructions ?? 'No instructions captured'}
+                          </span>
+                          <span>
+                            <b>Latest</b>
+                            {action(
+                              a.events.findLast((e) => e.kind !== 'assigned') ?? a.events.at(-1)!,
+                            )}
+                          </span>
+                        </span>
+                      )}
+                    </button>
+                  ))}
             </div>
           )
         })}

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { integrations } from '../server/registry.ts'
-import { projectEvents, withActivityStatus, type AgentEvent } from '../src/events.ts'
+import { projectEvents, windowUsage, withActivityStatus, type AgentEvent } from '../src/events.ts'
 
 function fixture(t: TestContext) {
   const home = mkdtempSync(join(tmpdir(), 'relay-providers-'))
@@ -88,6 +88,7 @@ test('Claude Code counts requests once, includes cache and never borrows parent 
   assert.equal(update.agentId, 'worker')
   assert.equal(update.kind, 'activity')
   assert.equal(update.tokenTotal, 17)
+  assert.equal(update.at, Date.parse(timestamp))
   appendFileSync(childPath, JSON.stringify(assistant('four', 5, 'end_turn')))
   const [done] = await recover([main, child, ...idle, update])
   assert.equal(done.tokenTotal, 37)
@@ -169,7 +170,7 @@ test('Cursor uses per-conversation counts and the last turn marker, never contex
     CREATE TABLE cursorDiskKV(key TEXT PRIMARY KEY,value TEXT);
     INSERT INTO cursorDiskKV VALUES
     ('bubbleId:example:one','{"type":2,"tokenCount":{"inputTokens":42,"outputTokens":8}}'),
-    ('bubbleId:example:two','{"type":2,"tokenCount":{"inputTokens":8,"outputTokens":2}}'),
+    ('bubbleId:example:two','{"type":2,"createdAt":"${timestamp}","tokenCount":{"inputTokens":8,"outputTokens":2}}'),
     ('bubbleId:child:one','{"type":2,"tokenCount":{"inputTokens":0,"outputTokens":0}}'),
     ('bubbleId:example2:one','{"type":2,"tokenCount":{"inputTokens":999,"outputTokens":8}}');
   `,
@@ -179,6 +180,7 @@ test('Cursor uses per-conversation counts and the last turn marker, never contex
   const [parent, worker] = projectEvents([...history, ...updates])[0].agents
   assert.deepEqual([parent.tokens, parent.status, worker.status], [60, 'running', 'failed'])
   assert.equal(worker.events.at(-1)?.tokenTotal, undefined)
+  assert.equal(windowUsage(parent, Date.now(), 60000).total, 10)
   const ended = { type: 'turn_ended', status: 'success', timestamp, generation_id: 'old' }
   appendFileSync(path, JSON.stringify(ended) + '\n')
   assert.deepEqual(await recover([...history, ...updates]), [])
@@ -204,6 +206,7 @@ test('Copilot scopes CLI usage and completion by agent and excludes replayed rec
   const usage = {
     type: 'session.usage_record',
     id: 'call',
+    timestamp,
     data: { usage: { inputTokens: 34, outputTokens: 6, cacheReadTokens: 10 } },
   }
   file(
@@ -230,6 +233,7 @@ test('Copilot scopes CLI usage and completion by agent and excludes replayed rec
     [parent.tokens, parent.status, worker.tokens, worker.status],
     [40, 'running', 10, 'failed'],
   )
+  assert.equal(windowUsage(parent, Date.now(), 60000).total, 40)
   file(['copilot', 'session-state', 'example', 'events.jsonl'], usage, {
     type: 'session.idle',
     timestamp,
@@ -265,6 +269,8 @@ test('VS Code chat patches supply tokens and a terminal time only to the main ag
   )
   const updates = await recover(events)
   assert.equal(updates.length, 1)
+  assert.equal(updates[0].durationMs, 700)
+  assert.equal(updates[0].tokenBaseline, 0)
   assert.deepEqual(
     [updates[0].agentId, updates[0].tokenTotal, updates[0].kind, updates[0].at],
     ['main', 40, 'completed', at + 700],
@@ -295,4 +301,36 @@ test('late fallback hooks preserve failures and cannot close a newer prompt', (t
   assert.equal(agent.end, error.at)
   const next = { ...hook('claude', 'UserPromptSubmit', { prompt_id: 'next' }), at: at + 800 }
   assert.equal(projectEvents([start, error, next, idle])[0].agents[0].status, 'running')
+})
+
+test('stop-only Claude agent can recover a duration and turn usage from its own transcript', async (t) => {
+  const { file, at, timestamp } = fixture(t)
+  const agent_transcript_path = file(
+    ['child.jsonl'],
+    {
+      type: 'assistant',
+      timestamp: new Date(at - 5000).toISOString(),
+      message: { id: 'old', usage: { total_tokens: 7_800_000 } },
+    },
+    { type: 'user', timestamp: new Date(at).toISOString(), message: { content: 'private' } },
+    {
+      type: 'assistant',
+      timestamp,
+      message: { id: 'new', usage: { total_tokens: 123 }, stop_reason: 'end_turn' },
+    },
+  )
+  const events = await integrations.ingest(
+    'claude',
+    {
+      session_id: 'example',
+      agent_id: 'worker',
+      hook_event_name: 'SubagentStop',
+      agent_transcript_path,
+    },
+    false,
+  )
+  const [agent] = projectEvents(events)[0].agents
+  assert.equal(agent.end! - agent.start, 1000)
+  assert.equal(windowUsage(agent, Date.now(), 60000).total, 123)
+  assert.doesNotMatch(JSON.stringify(events), /private|jsonl/)
 })

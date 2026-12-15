@@ -18,6 +18,15 @@ export function object(value: unknown): Input {
   return value && typeof value === 'object' ? (value as Input) : {}
 }
 
+export function elapsed(value: unknown) {
+  return typeof value === 'number' &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= Date.now()
+    ? value
+    : undefined
+}
+
 export const lifecycleEvents = [
   'UserPromptSubmit',
   'SubagentStart',
@@ -100,6 +109,7 @@ export function lifecycle(
       return [
         {
           ...e,
+          durationMs: elapsed(input.duration_ms ?? input.durationMs),
           kind: failed ? 'failed' : 'completed',
           fallback: event === 'Idle' || event === 'SessionEnd' || undefined,
           instructions: prompt,
@@ -111,7 +121,14 @@ export function lifecycle(
     }
     case 'StopFailure':
     case 'Interrupt':
-      return [{ ...e, kind: 'failed', message: text(input.error) ?? String(event) }]
+      return [
+        {
+          ...e,
+          kind: 'failed',
+          durationMs: elapsed(input.duration_ms ?? input.durationMs),
+          message: text(input.error) ?? String(event),
+        },
+      ]
     case 'PreToolUse':
     case 'PostToolUse':
     case 'PostToolUseFailure': {
@@ -133,6 +150,7 @@ export function lifecycle(
               ...e,
               id: id + '-task',
               kind: 'assigned',
+              durationMs: elapsed(response.totalDurationMs),
               agentId: child,
               turnId: undefined,
               parentId: agentId,

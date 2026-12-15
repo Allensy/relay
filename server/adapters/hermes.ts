@@ -4,10 +4,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import type { AgentEvent } from '../../src/events.ts'
 import type { Input } from './types.ts'
-import { object, str } from './lifecycle.ts'
+import { elapsed, object, str } from './lifecycle.ts'
 import { recoverHermes } from './hermes-records.ts'
 import { usage } from './records.ts'
-const name = 'Hermes Agent'
+import { providers } from '../../src/integrations.ts'
+const name = providers.hermes
 export const hermes: Adapter = {
   info: {
     id: 'hermes',
@@ -72,6 +73,7 @@ function hermesEvents(raw: Input, capture: boolean): AgentEvent[] {
     return [
       {
         ...e,
+        durationMs: elapsed(extra.duration_ms ?? raw.duration_ms),
         kind: extra.child_status === 'completed' ? 'completed' : 'failed',
         message: (capture ? str(extra.child_summary, 32000) : undefined) ?? str(extra.child_status),
       },
@@ -90,7 +92,8 @@ function hermesEvents(raw: Input, capture: boolean): AgentEvent[] {
     return [
       { ...e, kind: 'started', instructions: capture ? str(extra.user_message, 32000) : undefined },
     ]
-  if (event === 'post_llm_call') return [{ ...e, kind: 'completed' }]
+  if (event === 'post_llm_call')
+    return [{ ...e, kind: 'completed', durationMs: elapsed(extra.duration_ms ?? raw.duration_ms) }]
   if (event === 'on_session_end') {
     if (!extra.completed && !extra.interrupted && !extra.failed) return []
     return [

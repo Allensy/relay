@@ -1,3 +1,4 @@
+import type { Snapshot } from '../recovery.ts'
 import type { AgentEvent, Agent } from '../../src/events.ts'
 import type { ProviderInfo, ToolState } from '../../src/integrations.ts'
 import type { Detection, Host } from '../platform.ts'
@@ -21,7 +22,7 @@ export interface Adapter {
   configure: Configure
   normalize: (input: Input, capture: boolean, prompt?: string) => AgentEvent[]
   recover?: (home: string, host: Host, agents: Agent[]) => Promise<AgentEvent[]>
-  tokenTotal?: (input: Input) => Promise<number | undefined>
+  snapshot?: (input: Input) => Promise<Snapshot | undefined>
   transcript?: {
     path: (input: Input) => string | undefined
     task: (line: string) => string | undefined

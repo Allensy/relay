@@ -3,6 +3,9 @@ import { projectEvents, type AgentEvent, type Agent } from '../src/events.ts'
 
 export interface Snapshot {
   total?: number
+  baseline?: number
+  measuredAt?: number
+  durationMs?: number
   turn?: { kind: 'completed' | 'failed' | 'started'; at: number; id?: string }
 }
 
@@ -34,9 +37,18 @@ export function reconcile(agent: Agent, snapshot: Snapshot): AgentEvent[] {
     turn.at <= Date.now() + 60000
   const changed =
     total !== undefined &&
-    (total > agent.tokens || !agent.events.some((e) => e.tokens !== undefined))
+    (total > agent.tokens ||
+      !agent.events.some((e) => e.tokens !== undefined || e.tokenTotal !== undefined))
   if (!finished && !changed) return []
-  const at = finished ? turn.at : last.at
+  const measured = snapshot.measuredAt
+  const at = finished
+    ? turn.at
+    : measured !== undefined &&
+        measured > last.at &&
+        measured <= Date.now() &&
+        agent.end === undefined
+      ? measured
+      : last.at
   const kind = finished ? turn.kind : 'activity'
   let message = 'Token usage updated'
   if (kind === 'failed') message = 'Turn interrupted'
@@ -54,6 +66,11 @@ export function reconcile(agent: Agent, snapshot: Snapshot): AgentEvent[] {
       kind,
       fallback: finished ? true : undefined,
       tokenTotal: total,
+      tokenBaseline: snapshot.baseline,
+      durationMs:
+        finished && snapshot.durationMs !== undefined && snapshot.durationMs <= at
+          ? snapshot.durationMs
+          : undefined,
       message,
     },
   ]

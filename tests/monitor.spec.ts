@@ -161,19 +161,26 @@ test('installed Codex hooks report usage for each agent without capturing text',
     }
     await hook('SubagentStart', stopChild)
     await hook('Stop') // A missing transcript must not drop the event.
-    writeFileSync(parent, 'x'.repeat(1024 * 1024) + '\n' + usage(400) + '\n{"partial":')
+    // Resume a large existing thread. The first counter is the prompt baseline.
+    writeFileSync(parent, usage(7_800_000))
+    await hook('UserPromptSubmit')
+    writeFileSync(parent, 'x'.repeat(1024 * 1024) + '\n' + usage(7_800_400) + '\n{"partial":')
     await hook('Stop')
     await hook('Stop')
     writeFileSync(
       parent,
-      usage(600) + '\n{"type":"event_msg","payload":{"type":"token_count","info":null}}\n',
+      usage(7_800_600) + '\n{"type":"event_msg","payload":{"type":"token_count","info":null}}\n',
     )
     await hook('Stop')
     writeFileSync(
       child,
       JSON.stringify({
         type: 'token_usage_record',
-        payload: { thread_token_usage: { total_tokens: 150 }, prompt: 'Private prompt' },
+        payload: {
+          turn_token_usage: { total_tokens: 150 },
+          thread_token_usage: { total_tokens: 150 },
+          prompt: 'Private prompt',
+        },
       }),
     )
     await hook('SubagentStop', { ...stopChild, agent_transcript_path: child })
@@ -185,9 +192,10 @@ test('installed Codex hooks report usage for each agent without capturing text',
     expect(events.map((e: { tokenTotal?: number }) => e.tokenTotal)).toEqual([
       undefined,
       undefined,
-      400,
-      400,
-      600,
+      7_800_000,
+      7_800_400,
+      7_800_400,
+      7_800_600,
       150,
       undefined,
     ])
@@ -216,7 +224,15 @@ test('installed Codex hooks report usage for each agent without capturing text',
     await expect(running).toHaveText('1')
     writeFileSync(
       join(folder, 'rollout-test-' + session_id + '.jsonl'),
-      usage(123) +
+      [
+        usage(7_800_000),
+        JSON.stringify({
+          type: 'event_msg',
+          timestamp: now.toISOString(),
+          payload: { type: 'task_started', turn_id: 'one' },
+        }),
+        usage(7_800_123),
+      ].join('\n') +
         '\n' +
         JSON.stringify({
           type: 'event_msg',
@@ -300,16 +316,24 @@ test('live monitor reports usage, missing stops and unknown activity across prov
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(path, rows.map((r) => JSON.stringify(r)).join('\n') + '\n')
   }
-  file(['.claude', 'projects', 'repo', id + '.jsonl'], {
-    type: 'assistant',
-    timestamp,
-    message: {
-      id: 'msg',
-      stop_reason: 'end_turn',
-      usage: { input_tokens: 42, output_tokens: 4 },
-      content: 'private text',
+  file(
+    ['.claude', 'projects', 'repo', id + '.jsonl'],
+    {
+      type: 'assistant',
+      timestamp: new Date(Date.now() - 3600000).toISOString(),
+      message: { id: 'old', usage: { total_tokens: 7_800_000 } },
     },
-  })
+    {
+      type: 'assistant',
+      timestamp,
+      message: {
+        id: 'msg',
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 42, output_tokens: 4 },
+        content: 'private text',
+      },
+    },
+  )
   file(['.cursor', 'projects', 'repo', 'agent-transcripts', id, id + '.jsonl'], {
     type: 'turn_ended',
     status: 'success',
@@ -320,6 +344,7 @@ test('live monitor reports usage, missing stops and unknown activity across prov
     {
       type: 'session.usage_record',
       id: 'req',
+      timestamp,
       data: { usage: { inputTokens: 85, outputTokens: 7 } },
     },
     { type: 'session.idle', timestamp },
@@ -357,5 +382,20 @@ test('live monitor reports usage, missing stops and unknown activity across prov
   await hook('claude', 'UserPromptSubmit')
   await filter.selectOption('Claude Code')
   await expect(page.locator('.metric').first().locator('strong')).toHaveText('1')
+  await expect(tokens.locator('strong')).toHaveText('46')
+  await hook('claude', 'SubagentStop', { agent_id: 'a70301e80a154b6' })
+  await hook('claude', 'SubagentStop', { agent_id: 'a9578c2df6b1a038c', duration_ms: 180 })
+  await hook('claude', 'SubagentStop', { agent_id: 'a352e006b80a50', duration_ms: 5100 })
+  const children = page.locator('.agent.child')
+  await expect(page.locator('.agent.root')).toHaveCount(1)
+  await expect(children).toHaveCount(3)
+  await expect(children.locator('.label')).toHaveText(['Unknown', '<1s', '5s'])
+  await children.first().click()
+  await expect(page.getByRole('dialog')).toContainText('No start time or duration')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.getByTitle('List view').click()
+  await expect(children.first().locator('.list-info')).toContainText('Unknown')
+  await expect(page.locator('.agent.root .list-info')).toContainText('46')
   await expect(tokens.locator('strong')).toHaveText('46')
 })

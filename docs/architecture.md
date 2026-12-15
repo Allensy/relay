@@ -11,7 +11,10 @@ flowchart LR
   Bridge -->|POST events| API[Local HTTP server]
   Custom[Custom sender] -->|POST events| API
   API <-->|Append and read| Store[(SQLite event log)]
-  API -->|Notify and fetch by cursor| UI[React monitor]
+  API -->|Fetch events by cursor| Projection[Session and agent history]
+  Projection -->|Resolve parents and elapsed time| UI[React monitor]
+  Projection -->|Usage increments| Window[Selected time range]
+  Window -->|Card, trend and agent counts| UI
   UI -->|Discover or configure tools| API
   API -->|Setup or local recovery| Setup[Integration service]
   Adapters -->|Reported usage and turn markers| Recovery[Shared recovery rules]
@@ -38,6 +41,12 @@ Relay installs a command in the tool's user settings on explicit confirmation fr
 
 After an insert, the server notifies connected browsers. The browser fetches pages after its last cursor and polls every ten seconds to recover missed notifications. It orders events by timestamp, resolves parent and child links, and renders each agent's state and history. Session and agent identities are scoped by tool. Demo events stay in the browser.
 
+### Hierarchy and timing
+
+Relay resolves child sessions before ordering events. A nested dispatch takes precedence over a default link to the main agent. For built-in integrations, a child without a parent link appears under the observed root of the same session. Hermes uses its session ID as the root. The other adapters use `main`. A missing root never creates a synthetic agent. Custom senders can have multiple independent roots. Search and time filters preserve the depth of each matching row.
+
+A native duration or a matched pair of start and end times establishes elapsed time. A measured interval under one second displays as **<1s**. If only the stop is known, the timeline marks its position and shows **Unknown**. Agent details explain missing timing. A later prompt starts a new interval.
+
 ## Recovering missed hooks
 
 A session can span many prompts. A confirmed end stops the timer. The next prompt reopens the agent. After five minutes without an event, the browser displays **Unknown** for an open agent and freezes its duration at the last observation. Long tools can be quiet. This display state never writes a completion or failure, and a new observation restores tracking.
@@ -56,11 +65,14 @@ The shared recovery rules require a completion or interruption marker at least a
 
 ## Token accounting
 
-- **Codex hooks** read up to the last 1 MiB of the transcript on `Stop`, `SubagentStop`, or `Interrupt`. A child requires its own transcript. Local recovery also checks running agents and finished agents missing usage. It reads up to the last 1 MiB per transcript and falls back to a positive `threads.tokens_used` value if the transcript has no total. A usage update alone never ends a turn.
+- **Codex hooks** read up to the last 1 MiB of the transcript on `UserPromptSubmit`, `Stop`, `SubagentStop`, or `Interrupt`. A child requires its own transcript. Local recovery also checks running agents and finished agents missing usage. It reads up to the last 1 MiB per transcript and falls back to a positive `threads.tokens_used` value if the transcript has no total. A usage update alone never ends a turn.
 - **Codex JSONL mode** records input plus output for each completed parent turn. The stream provides no reliable child usage breakdown. Use one Codex capture mode per session.
-- **Overlapping sources** can describe the same calls. Relay tracks the sum of request increments and the largest cumulative snapshot for each agent. It counts growth in the larger value once. If both sources are incomplete, this can undercount.
+- **Session counters** can include earlier prompts. Relay uses a prompt-time reading, a reported turn count, or dated requests to separate prior usage. Without that evidence, a built-in integration's first cumulative value establishes a baseline. Later increases count once. A repeat or lower reading adds nothing.
+- **Overlapping sources** can describe the same calls. Relay tracks per-request increments and measured counter growth separately and counts increases in the larger value. Incomplete sources can undercount. Cache reads and writes can contribute to provider totals. These figures measure reported token usage and do not estimate cost.
 - **Custom senders** can send incremental `tokens` or cumulative `tokenTotal`. The browser keeps the highest cumulative value per agent and counts increases once. A repeated or smaller snapshot adds zero. Use a new agent ID when starting an independent counter.
-- The **Tokens used** card adds reported usage for the selected agents. “No usage reported” means Relay has no measurement for the selection. “Partial” means only some agents reported usage. A single agent’s measurements can also be incomplete. The first cumulative snapshot may include earlier usage from the same transcript.
+- **Tokens used** sums increments recorded inside the selected window for the selected agents. The chart, list and agent details use the same samples. A batch reported at completion belongs to the time it was reported. Relay cannot split it across a time boundary without finer observations. Details show the cumulative session counter separately when available.
+
+For example, a prompt begins at 7,800,000 tokens and ends at 7,800,046. The monitor counts 46. Selecting a wider window also includes any earlier measured increments in that window. A single unqualified lifetime reading appears as **Session total only**.
 
 ## Storage and capture boundary
 

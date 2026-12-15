@@ -1,3 +1,5 @@
+import { providers } from '../../src/integrations.ts'
+import { elapsed } from './lifecycle.ts'
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../../src/events.ts'
 
@@ -7,7 +9,7 @@ interface Item {
   sender_thread_id?: string
   receiver_thread_ids?: string[]
   prompt?: string
-  agents_states?: Record<string, { status: string; message?: string }>
+  agents_states?: Record<string, { status: string; message?: string; duration_ms?: number }>
   command?: string
   text?: string
   status?: string
@@ -16,6 +18,7 @@ interface Item {
 interface RecordLine {
   type?: string
   thread_id?: string
+  duration_ms?: number
   item?: Item
   usage?: { input_tokens: number; output_tokens: number }
   error?: { message: string }
@@ -37,7 +40,7 @@ export function codexStream(capture: boolean, project: string) {
     if (!sessionId || !line.type) return []
     const make = (): AgentEvent => ({
       id: 'codex-json-' + randomUUID(),
-      tool: 'Codex',
+      tool: providers.codex,
       sessionId,
       project,
       agentId: 'main',
@@ -47,13 +50,21 @@ export function codexStream(capture: boolean, project: string) {
     })
     if (line.type === 'turn.started') return [{ ...make(), kind: 'started' }]
     if (line.type === 'turn.failed')
-      return [{ ...make(), kind: 'failed', message: text(line.error?.message) }]
+      return [
+        {
+          ...make(),
+          kind: 'failed',
+          durationMs: elapsed(line.duration_ms),
+          message: text(line.error?.message),
+        },
+      ]
     if (line.type === 'turn.completed') {
       const usage = line.usage
       return [
         {
           ...make(),
           kind: 'completed',
+          durationMs: elapsed(line.duration_ms),
           tokens: usage ? usage.input_tokens + usage.output_tokens : undefined,
         },
       ]
@@ -107,6 +118,7 @@ export function codexStream(capture: boolean, project: string) {
             ...e,
             id: 'codex-json-' + randomUUID(),
             kind: done ? 'completed' : failed ? 'failed' : 'activity',
+            durationMs: elapsed(state.duration_ms),
             message: text(state.message) ?? state.status,
           })
       }

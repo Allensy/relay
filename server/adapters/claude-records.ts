@@ -3,7 +3,8 @@ import type { AgentEvent } from '../../src/events.ts'
 import { reconcile, type Snapshot } from '../recovery.ts'
 import { object, str } from './lifecycle.ts'
 import {
-  count,
+  summarize,
+  type Measurement,
   folders,
   locateRecord,
   readRecords,
@@ -14,14 +15,23 @@ import {
 } from './records.ts'
 import type { Adapter, Input } from './types.ts'
 
-function claudeReader(id: string): Reader {
-  const requests = new Map<string, number>()
+function claudeReader(id: string, since?: number): Reader {
+  const requests = new Map<string, Measurement>()
   let turn: Snapshot['turn']
+  let promptAt: number | undefined
   return {
     add(row) {
       if (id === 'main' && row.isSidechain === true) return
       if (row.agentId && row.agentId !== id) return
       if (row.type === 'user') {
+        const content = object(row.message).content
+        const at = time(row.timestamp)
+        if (
+          Number.isFinite(at) &&
+          (typeof content === 'string' ||
+            (Array.isArray(content) && content.some((item) => item?.type === 'text')))
+        )
+          promptAt = at
         turn = undefined
         return
       }
@@ -30,7 +40,7 @@ function claudeReader(id: string): Reader {
       const total = usage(message.usage, true)
       // Multiple content blocks can represent the same model request.
       const key = str(message.id) ?? str(row.requestId) ?? str(row.uuid)
-      if (key && total !== undefined) requests.set(key, total)
+      if (key && total !== undefined) requests.set(key, { tokens: total, at: time(row.timestamp) })
       const reason = message.stop_reason
       const at = time(row.timestamp)
       turn = undefined
@@ -41,22 +51,30 @@ function claudeReader(id: string): Reader {
     finish() {
       return {
         turn,
-        total: requests.size
-          ? count([...requests.values()].reduce((sum, n) => sum + n, 0))
-          : undefined,
+        durationMs:
+          turn && promptAt !== undefined && turn.at >= promptAt ? turn.at - promptAt : undefined,
+        ...summarize(requests.values(), since ?? promptAt),
       }
     },
   }
 }
 
-export async function claudeTotal(input: Input) {
-  if (!['Stop', 'StopFailure', 'Interrupt', 'SubagentStop'].includes(String(input.hook_event_name)))
+export async function claudeSnapshot(input: Input) {
+  if (
+    ![
+      'UserPromptSubmit',
+      'SubagentStart',
+      'Stop',
+      'StopFailure',
+      'Interrupt',
+      'SubagentStop',
+    ].includes(String(input.hook_event_name))
+  )
     return
   const id = str(input.agent_id)
   if (input.hook_event_name === 'SubagentStop' && !id) return
   const path = str(id ? input.agent_transcript_path : input.transcript_path, 4000)
-  return (await readRecords(path, 'claude:' + (id ?? 'main'), () => claudeReader(id ?? 'main')))
-    ?.total
+  return readRecords(path, 'claude:' + (id ?? 'main'), () => claudeReader(id ?? 'main'))
 }
 
 export const recoverClaude: NonNullable<Adapter['recover']> = async (home, _host, agents) => {
@@ -70,7 +88,9 @@ export const recoverClaude: NonNullable<Adapter['recover']> = async (home, _host
         ? [sessionId + '.jsonl']
         : [sessionId, 'subagents', 'agent-' + agentId + '.jsonl']
     const path = await locateRecord(projects, ...parts)
-    const record = await readRecords(path, 'claude:' + agentId, () => claudeReader(agentId))
+    const record = await readRecords(path, 'claude:' + agentId + ':' + agent.start, () =>
+      claudeReader(agentId, agent.timed ? agent.start : undefined),
+    )
     if (record) updates.push(...reconcile(agent, record))
   }
   return updates

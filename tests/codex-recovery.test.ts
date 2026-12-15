@@ -144,3 +144,33 @@ test('late usage fills a missing stop total once and leaves CLI increments alone
   assert.deepEqual(await recover(stream({ type: 'turn.started' })), [])
   assert.deepEqual(await recover([{ ...stop, tokens: 42 }]), [])
 })
+
+test('turn usage and duration survive a repeated lifetime counter in the rollout tail', async (t) => {
+  const { path, start, marker, recover } = fixture(t)
+  const complete = JSON.parse(marker('task_complete', 1000))
+  complete.payload.duration_ms = 370
+  const total = { total_tokens: 7_800_042 }
+  writeFileSync(
+    path,
+    [
+      JSON.stringify({
+        type: 'token_usage_record',
+        payload: {
+          turn_id: 'first',
+          thread_token_usage: total,
+          turn_token_usage: { total_tokens: 42 },
+        },
+      }),
+      JSON.stringify({
+        type: 'event_msg',
+        payload: { type: 'token_count', info: { total_token_usage: total } },
+      }),
+      JSON.stringify(complete),
+    ].join('\n'),
+  )
+  const updates = await recover([start])
+  const [agent] = projectEvents([start, ...updates])[0].agents
+  assert.equal(agent.end! - agent.start, 370)
+  assert.equal(agent.events.at(-1)?.tokens, 42)
+  assert.deepEqual(await recover([start, ...updates]), [])
+})

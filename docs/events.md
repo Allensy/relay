@@ -50,6 +50,8 @@ send_relay_event '{"id":"5","tool":"Worker","sessionId":"build-31","agentId":"le
 | `action`, `message` | Short action name and a human-readable progress, result or failure message. |
 | `progress` | Integer percentage from 0 to 100. Omit if unknown. |
 | `tokens` | Incremental nonnegative integer, up to 10 billion per event. Use for a usage increment. |
+| `durationMs` | Optional elapsed time in whole milliseconds on completion or failure. Supply this when the start event is unavailable. |
+| `tokenBaseline` | Optional counter value before this turn. Requires `tokenTotal` and must be between zero and that total. Use this to exclude earlier work on a resumed session. |
 | `tokenTotal` | Optional cumulative token count for this agent. Use a nonnegative safe integer and omit `tokens` on the same event. For a single agent, consistently send either increments or cumulative totals. |
 
 Use a new agent ID per independently tracked task. A new `started` event for a finished agent reopens the same row. Previous messages remain in its history. An `activity` event cannot reopen a completed task. Events are applied by timestamp with receive order breaking ties.

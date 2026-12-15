@@ -91,7 +91,7 @@ export async function recoverCodex(home: string, { env }: Host, agents: Agent[])
     const row = index.get(id)
     const path = await findRollout(home, id, last.at, row?.path)
     const record = path ? await readRollout(path) : undefined
-    updates.push(...reconcile(agent, { turn: record?.turn, total: record?.total ?? row?.total }))
+    updates.push(...reconcile(agent, { ...record, total: record?.total ?? row?.total }))
   }
   return updates
 }

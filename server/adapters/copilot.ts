@@ -1,8 +1,9 @@
 import type { Adapter } from './types.ts'
 import { hookSettings } from './configuration.ts'
-import { recoverCopilot, copilotTotal } from './copilot-records.ts'
+import { recoverCopilot, copilotSnapshot } from './copilot-records.ts'
 import { lifecycle } from './lifecycle.ts'
-const name = 'VS Code · Copilot'
+import { providers } from '../../src/integrations.ts'
+const name = providers.copilot
 const events: Record<string, string> = {
   userPromptSubmitted: 'UserPromptSubmit',
   subagentStart: 'SubagentStart',
@@ -41,7 +42,7 @@ export const copilot: Adapter = {
     events: Object.keys(events),
   }),
   recover: recoverCopilot,
-  tokenTotal: copilotTotal,
+  snapshot: copilotSnapshot,
   normalize(raw, capture) {
     if (
       events[String(raw.hook_event_name)] === 'SessionEnd' &&

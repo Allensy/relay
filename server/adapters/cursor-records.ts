@@ -10,6 +10,7 @@ import {
   readRecords,
   safeId,
   time,
+  summarize,
   usage,
   type Reader,
 } from './records.ts'
@@ -18,10 +19,12 @@ import { str } from './lifecycle.ts'
 
 function cursorReader(): Reader {
   let turn: Snapshot['turn']
+  let durationMs: number | undefined
   return {
     add(row) {
       if (row.role === 'user' || row.role === 'assistant') turn = undefined
       if (row.type !== 'turn_ended') return
+      durationMs = count(row.duration_ms ?? row.durationMs)
       const at = time(row.timestamp)
       const id = str(row.generation_id)
       if (row.status === 'success' || row.status === 'completed')
@@ -32,7 +35,7 @@ function cursorReader(): Reader {
       // Older versions only timestamp the file. Use that bound only when
       // the final conversation record is an explicit turn_ended marker.
       if (turn && !Number.isFinite(turn.at)) turn.at = modified
-      return { turn }
+      return { turn, durationMs: turn ? durationMs : undefined }
     },
   }
 }
@@ -45,18 +48,21 @@ export const recoverCursor: NonNullable<Adapter['recover']> = async (home, host,
     // Restrict the range to one composer and extract numeric fields only.
     const bubbles =
       db.prepare(`SELECT coalesce(json_extract(CAST(value AS TEXT),'$.tokenCount.inputTokens'),json_extract(CAST(value AS TEXT),'$.usage.inputTokens')) AS i,
-      coalesce(json_extract(CAST(value AS TEXT),'$.tokenCount.outputTokens'),json_extract(CAST(value AS TEXT),'$.usage.outputTokens')) AS o
+      coalesce(json_extract(CAST(value AS TEXT),'$.tokenCount.outputTokens'),json_extract(CAST(value AS TEXT),'$.usage.outputTokens')) AS o,
+      coalesce(json_extract(CAST(value AS TEXT),'$.createdAt'),json_extract(CAST(value AS TEXT),'$.timestamp')) AS at
       FROM cursorDiskKV WHERE key >= ? AND key < ? AND json_valid(CAST(value AS TEXT))
       AND json_extract(CAST(value AS TEXT),'$.type')=2`)
-    const result = new Map<string, number>()
+    const result = new Map<string, Snapshot>()
     for (const agent of agents) {
       const id = agent.id === 'main' ? agent.events[0].sessionId : agent.id
       if (!safeId(id)) continue
       const prefix = 'bubbleId:' + id
-      const sum = bubbles
-        .all(prefix + ':', prefix + ';')
-        .reduce((n, row) => n + (count(row.i) ?? 0) + (count(row.o) ?? 0), 0)
-      if (sum > 0 && count(sum)) result.set(agent.key, sum)
+      const rows = bubbles.all(prefix + ':', prefix + ';').map((row) => ({
+        tokens: (count(row.i) ?? 0) + (count(row.o) ?? 0),
+        at: time(row.at),
+      }))
+      const snapshot = summarize(rows, agent.start)
+      if (snapshot.total) result.set(agent.key, snapshot)
     }
     return result
   })
@@ -66,14 +72,14 @@ export const recoverCursor: NonNullable<Adapter['recover']> = async (home, host,
     const parts = agentId === 'main' ? [sessionId + '.jsonl'] : ['subagents', agentId + '.jsonl']
     const path = await locateRecord(projects, 'agent-transcripts', sessionId, ...parts)
     const snapshot = await readRecords(path, 'cursor', cursorReader)
-    updates.push(...reconcile(agent, { turn: snapshot?.turn, total: totals?.get(agent.key) }))
+    updates.push(...reconcile(agent, { ...snapshot, ...totals?.get(agent.key) }))
   }
   return updates
 }
 
-export const cursorTotal: NonNullable<Adapter['tokenTotal']> = async (input) => {
+export const cursorSnapshot: NonNullable<Adapter['snapshot']> = async (input) => {
   if (input.hook_event_name === 'subagentStop' && (input.subagent_id || input.agent_id))
-    return usage(input.subagent_usage)
-  if (input.hook_event_name === 'stop' || input.hook_event_name === 'sessionEnd')
-    return usage(input.session_usage)
+    return { total: usage(input.subagent_usage) }
+  if (['beforeSubmitPrompt', 'stop', 'sessionEnd'].includes(String(input.hook_event_name)))
+    return { total: usage(input.session_usage) }
 }

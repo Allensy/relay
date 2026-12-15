@@ -37,6 +37,7 @@ export function createApp(file: string, host: Host = currentHost(), service = in
     event ->> '$.childSessionId' AS childSessionId, event ->> '$.parentId' AS parentId,
     event ->> '$.agentId' AS agentId, event ->> '$.turnId' AS turnId,
     event ->> '$.kind' AS kind, event ->> '$.at' AS at,
+    event ->> '$.tokenBaseline' AS tokenBaseline, event ->> '$.durationMs' AS durationMs,
     event ->> '$.tokens' AS tokens, event ->> '$.tokenTotal' AS tokenTotal
     FROM events WHERE tool = ? ORDER BY seq DESC LIMIT 1000`)
   let nextCheck = 0
@@ -55,6 +56,8 @@ export function createApp(file: string, host: Host = currentHost(), service = in
               childSessionId: row.childSessionId ?? undefined,
               parentId: row.parentId ?? undefined,
               turnId: row.turnId ?? undefined,
+              tokenBaseline: row.tokenBaseline ?? undefined,
+              durationMs: row.durationMs ?? undefined,
               tokens: row.tokens ?? undefined,
               tokenTotal: row.tokenTotal ?? undefined,
             }),

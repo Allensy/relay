@@ -115,12 +115,28 @@ export function createIntegrations(adapters: readonly Adapter[]) {
     return get(id).normalize(input, capture, capture ? task : undefined)
   }
   async function ingest(id: string, input: Input, capture: boolean) {
-    const { transcript, tokenTotal } = get(id)
+    const { transcript, snapshot } = get(id)
     const file = capture && transcript?.path(input)
     const prompt = file && transcript ? await firstTask(file, transcript.task) : undefined
     const events = fromHook(id, input, capture, prompt)
-    if (events.length && tokenTotal && events[0].tokenTotal === undefined)
-      events[0].tokenTotal = await tokenTotal(input)
+    const event = events[0]
+    if (event && snapshot && event.tokens === undefined && event.tokenTotal === undefined) {
+      const record = await snapshot(input)
+      if (
+        record &&
+        (!event.turnId ||
+          !record.turn?.id ||
+          event.turnId === record.turn.id ||
+          event.kind === 'started')
+      ) {
+        event.tokenTotal = record.total
+        if (event.kind !== 'started') {
+          event.tokenBaseline = record.baseline
+          if (record.durationMs !== undefined && record.durationMs <= event.at)
+            event.durationMs ??= record.durationMs
+        }
+      }
+    }
     return events
   }
   async function recover(host: Host, recent: (tool: string) => AgentEvent[]) {

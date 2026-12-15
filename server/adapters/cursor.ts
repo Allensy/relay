@@ -1,8 +1,9 @@
 import type { Adapter } from './types.ts'
 import { hookSettings } from './configuration.ts'
-import { recoverCursor, cursorTotal } from './cursor-records.ts'
+import { recoverCursor, cursorSnapshot } from './cursor-records.ts'
 import { lifecycle } from './lifecycle.ts'
-const name = 'Cursor'
+import { providers } from '../../src/integrations.ts'
+const name = providers.cursor
 const events: Record<string, string> = {
   beforeSubmitPrompt: 'UserPromptSubmit',
   subagentStart: 'SubagentStart',
@@ -33,7 +34,7 @@ export const cursor: Adapter = {
     events: Object.keys(events),
   }),
   recover: recoverCursor,
-  tokenTotal: cursorTotal,
+  snapshot: cursorSnapshot,
   normalize(raw, capture) {
     if (
       events[String(raw.hook_event_name)] === 'SessionEnd' &&

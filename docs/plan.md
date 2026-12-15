@@ -45,3 +45,11 @@ Acceptance requires the dashboard to recover a missed stop, show available token
 3. Explain partial measurements and flag quiet agents with unconfirmed status. A new prompt must reopen a completed turn. Silence must never create a completion.
 
 Acceptance requires every built-in adapter to handle reported usage, missed terminal events, failures and follow-up prompts where matching evidence exists. Verify native fixtures, repeat polling, missing data, text privacy, the hook bridge and browser dashboard, then run repository checks and archive smoke tests.
+
+## Agent hierarchy, elapsed time and windowed usage
+
+1. Resolve missing parent links for built-in sessions after grouping events. Preserve explicit nested relationships and independent custom roots.
+2. Use native durations or observed intervals consistently across views. Distinguish missing starts from measured subsecond runs.
+3. Separate lifetime counters from usage within the selected range. Establish a baseline from provider records when possible and disclose gaps.
+
+Acceptance requires a stop-only child to appear under its observed root, a short run to show a measured interval or unknown duration, and a resumed session to exclude earlier usage. Verify each integration with fixtures, replay mixed sessions through the browser and run repository and packaging checks.
