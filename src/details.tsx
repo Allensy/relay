@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronRight, Copy, X } from 'lucide-react'
 import { flow, windowUsage, type Agent, type Session } from './events'
+import { CaptureSettings } from './capture'
 import { action, type Context } from './monitor'
 import { agentDuration, Sprite, StatusIcon, time, tint, ToolIcon } from './visuals'
 
@@ -61,11 +62,13 @@ export function CopyButton({ value }: { value: string }) {
   )
 }
 export function AgentDetails({
+  demo,
   a,
   s,
   ctx,
   inspect,
 }: {
+  demo: boolean
   a: Agent
   s: Session
   ctx: Context
@@ -110,7 +113,7 @@ export function AgentDetails({
       )}
       <div className="properties">
         <span>
-          Duration<b>{agentDuration(a, ctx.now)}</b>
+          Turn duration<b>{agentDuration(a, ctx.now)}</b>
         </span>
         <span>
           Tokens · {ctx.span / 60000} min
@@ -122,13 +125,17 @@ export function AgentDetails({
       </div>
       {!a.timed && <p className="block">No start time or duration was reported for this agent.</p>}
       {a.events.some((e) => e.tokenTotal !== undefined) && (
-        <p className="block">
-          This agent has reported {a.tokens.toLocaleString()} tokens across the session. The monitor
-          counts only measured increases in the selected time range.
+        <p className="session-usage">
+          Session total for this agent <b>{a.tokens.toLocaleString()} tokens</b>
         </p>
       )}
       <h3>Instructions{a.instructions && <CopyButton value={a.instructions} />}</h3>
-      <div className="block">{a.instructions || 'No instructions captured for this agent.'}</div>
+      {a.instructions && <div className="block">{a.instructions}</div>}
+      {demo ? (
+        !a.instructions && <p className="block">No sample instructions.</p>
+      ) : (
+        <CaptureSettings agent={a} toolName={s.tool} />
+      )}
       <h3>
         Progress{' '}
         <span className="push">

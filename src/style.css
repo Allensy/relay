@@ -950,6 +950,42 @@ pre {
   color: #dadfe6;
   line-height: 1.6;
 }
+.session-usage {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-top: 10px;
+  font-size: 13px;
+}
+.session-usage b {
+  color: #e0e4ea;
+}
+.capture-note {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  font-size: 13px;
+  white-space: normal;
+}
+.block + .capture-note {
+  margin-top: 10px;
+}
+.capture-note strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.capture-note button {
+  height: auto;
+  padding-block: 9px;
+  white-space: normal;
+}
+.capture-note button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
 h3 span {
   font-weight: 450;
   color: var(--tone);

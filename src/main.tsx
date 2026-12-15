@@ -263,7 +263,13 @@ function App() {
       {panel && (
         <Dialog title={panel.type} close={() => setPanel(undefined)} key={panel.id}>
           {agent && session ? (
-            <AgentDetails a={agent} s={session} ctx={ctx} inspect={() => inspect(session)} />
+            <AgentDetails
+              demo={demo}
+              a={agent}
+              s={session}
+              ctx={ctx}
+              inspect={() => inspect(session)}
+            />
           ) : session ? (
             <SessionDetails s={session} ctx={ctx} />
           ) : (

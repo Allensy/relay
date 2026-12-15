@@ -61,3 +61,11 @@ Acceptance requires a stop-only child to appear under its observed root, a short
 3. Preserve nested ownership, terminal outcomes and usage through delayed events, replay and restarts. Keep the raw event log intact.
 
 Acceptance requires the five-row example to become one root with two children, one failed and one completed, with no running rows. Verify with negative cases for ID reuse, missing links and cycles, a browser test through the bridge, local CLI fixtures where available, and repository and CI checks.
+
+## Instruction capture in agent details
+
+1. Share integration reads and confirmed settings updates between setup and the agent dialog. Use the server catalog to locate the selected tool.
+2. Show recorded instructions, distinguish current capture settings from missing historical text, and offer explicit opt-in with the tool scope and plain-text storage warning. Keep demo, hosted, custom and CLI stream views independent of local hook changes.
+3. Label turn duration and session usage separately from windowed tokens.
+
+Acceptance requires switching on capture for one integration without closing the dialog, preserving existing history and all other tools, and showing instructions from a subsequent hook. Check each built-in integration through an isolated server, include save failures and read-only views, and run the repository and packaging checks.

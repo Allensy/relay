@@ -18,13 +18,17 @@ flowchart LR
   Projection -->|Resolve parents and elapsed time| UI[React monitor]
   Projection -->|Usage increments| Window[Selected time range]
   Window -->|Card, trend and agent counts| UI
-  UI -->|Discover or configure tools| API
+  UI -->|Open agent details or Integrations| Inventory[Shared integration settings]
+  Inventory -->|Read current hook settings| API
+  Inventory -->|Save an explicit choice for one tool| API
   API -->|Setup or local recovery| Setup[Integration service]
   Adapters -->|Reported usage and turn markers| Recovery[Shared recovery rules]
   Recovery -->|Validated updates| API
   Setup <-->|Discovery, settings and recent agents| Adapters
   Setup <-->|Inspect, back up, and update| Settings[(Tool settings)]
 ```
+
+Agent details displays recorded instructions independently of current settings. The dialog and Integrations share [the settings client](../src/useInventory.ts). Enabling capture updates hooks for one tool and checks the returned configuration before showing success. It leaves earlier events unchanged. Demo data, CLI streams, custom senders and hosted views have no hook controls in the dialog.
 
 ## Components
 

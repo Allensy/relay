@@ -22,7 +22,7 @@ Run Relay in the environment where the agent's hooks execute. A local browser ca
 | A completed agent shows “Unknown” for duration | Relay received a stop without a matching start or elapsed time. A measured run shorter than one second shows “<1s”. |
 | Tokens used shows “Partial” | Some selected agents have no recorded count. Select a tool or open agent details to see which ones reported usage. |
 | An agent shows Running while waiting for a prompt | Check stop hooks and approvals. Relay can [recover recent turns](architecture.md#recovering-missed-hooks) from matching local records. Without evidence of a stop, the agent becomes **Unknown** after five minutes of silence. Fresh activity restores tracking. |
-| No instructions | Enable text capture in **Manage** before starting the task. Some tools supply the assignment at completion or omit it entirely. |
+| No instructions | Open **Agent details → Instructions → Enable capture** for that tool. Review the hooks and start a new session. This saves future instructions, command details and replies locally in plain text. It cannot recover earlier prompts. Some tools send assignments only at completion or omit them. |
 | Needs update | After moving Relay, switching Node installations or changing the port, choose **Scan again → Review → Repair hooks**. |
 | `ERR_UNKNOWN_FILE_EXTENSION` for `.ts` | Check `node -v` in the terminal running Relay. Use Node.js 24 or newer and rebuild from source if needed. |
 
