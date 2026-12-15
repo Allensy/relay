@@ -10,7 +10,7 @@ import {
   Plug,
   Plus,
 } from 'lucide-react'
-import { projectEvents, type Session, type Agent } from './events'
+import { withActivityStatus, projectEvents, type Session, type Agent } from './events'
 import { useStream } from './useStream'
 import { demoEvents } from './demo'
 import { appearance, Metrics, ToolIcon } from './visuals'
@@ -55,9 +55,13 @@ function App() {
     }
   }, [])
   const tick = Math.floor(now / 6000)
-  const sessions = useMemo(
+  const history = useMemo(
     () => projectEvents(demo ? demoEvents(Date.now()) : events),
     [demo, events, demo ? tick : 0],
+  )
+  const sessions = useMemo(
+    () => (demo ? history : withActivityStatus(history, now)),
+    [history, demo, tick],
   )
   const tools = [...new Set(sessions.map((s) => s.tool))]
   const agents = useMemo(() => sessions.flatMap((s) => s.agents), [sessions])

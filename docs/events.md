@@ -41,7 +41,8 @@ send_relay_event '{"id":"5","tool":"Worker","sessionId":"build-31","agentId":"le
 | `tool`, `sessionId`, `agentId` | Required source, flow and worker IDs. Use stable opaque strings even when two workers have the same display name. |
 | `kind` | Required. One of `started`, `assigned`, `activity`, `completed`, `failed`. |
 | `at` | Optional Unix milliseconds. Defaults to receipt time. Up to 60 seconds of future clock skew allowed. |
-| `turnId` | Optional provider identifier for a single turn. Codex uses it to match the current prompt to a local completion record. |
+| `turnId` | Optional provider identifier for a single turn. Relay uses it to match the current prompt to a local completion record. |
+| `fallback` | Optional boolean for a secondary completion or failure signal. Set it to true to preserve an existing outcome or ignore a mismatched turn ID. |
 | `parentId` | Calling agent ID in the same session. Omit for a root. |
 | `childSessionId` | Optional session ID used by a delegated agent for subsequent events. Relay joins those events to this flow within the same tool. |
 | `project`, `model`, `name` | Optional labels. Omitted fields preserve earlier values. |

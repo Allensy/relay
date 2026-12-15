@@ -1,5 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto'
 import { basename } from 'node:path'
+import { waitingForPrompt } from '../recovery.ts'
 import type { Input } from './types.ts'
 import type { AgentEvent } from '../../src/events.ts'
 
@@ -52,6 +53,7 @@ export function lifecycle(
     sessionId,
     agentId,
     at: Date.now(),
+    turnId: agentId === 'main' ? str(input.turn_id ?? input.prompt_id) : undefined,
     kind: 'activity',
     project: str(basename(str(input.cwd, 4000) ?? '')),
     model: str(input.model),
@@ -81,18 +83,32 @@ export function lifecycle(
           parentId: agentId === 'main' ? undefined : (str(input.parent_agent_id) ?? 'main'),
         },
       ]
+    case 'Idle':
+    case 'SessionEnd':
     case 'SubagentStop':
-    case 'Stop':
+    case 'Stop': {
+      const failed = [
+        'error',
+        'failed',
+        'aborted',
+        'abort',
+        'timeout',
+        'cancelled',
+        'canceled',
+        'interrupted',
+      ].includes(String(input.status))
       return [
         {
           ...e,
-          kind: ['error', 'failed', 'aborted'].includes(String(input.status))
-            ? 'failed'
-            : 'completed',
+          kind: failed ? 'failed' : 'completed',
+          fallback: event === 'Idle' || event === 'SessionEnd' || undefined,
           instructions: prompt,
-          message: text(input.last_assistant_message),
+          message:
+            text(input.last_assistant_message) ??
+            (!failed && agentId === 'main' ? waitingForPrompt : undefined),
         },
       ]
+    }
     case 'StopFailure':
     case 'Interrupt':
       return [{ ...e, kind: 'failed', message: text(input.error) ?? String(event) }]
@@ -118,6 +134,7 @@ export function lifecycle(
               id: id + '-task',
               kind: 'assigned',
               agentId: child,
+              turnId: undefined,
               parentId: agentId,
               instructions: text(args.prompt) ?? text(args.message) ?? text(response.prompt),
               name: str(args.subagent_type) ?? str(args.agent_type),

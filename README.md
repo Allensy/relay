@@ -46,7 +46,7 @@ Open [127.0.0.1:3000](http://127.0.0.1:3000) and keep the terminal open. On subs
 
 ## Privacy
 
-Relay listens on loopback and stores history in `.data/relay.sqlite`. Built-in hooks collect metadata by default. Optional text capture can save prompts, commands, paths, and replies in plain text. Keep the database and settings backups private. The server has no sign-in, so keep it off the public internet.
+Relay listens on loopback and stores history in `.data/relay.sqlite`. Built-in hooks collect metadata by default. Relay checks [local provider records](docs/architecture.md#recovering-missed-hooks) for reported usage and missed stops. Token availability varies by tool and version. Optional text capture can save prompts, commands, paths, and replies in plain text. Keep the database and settings backups private. The server has no sign-in, so keep it off the public internet.
 
 [Security and reporting](SECURITY.md) · [Settings and storage](docs/setup.md#data-and-limitations)
 

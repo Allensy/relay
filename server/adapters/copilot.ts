@@ -1,5 +1,6 @@
 import type { Adapter } from './types.ts'
 import { hookSettings } from './configuration.ts'
+import { recoverCopilot, copilotTotal } from './copilot-records.ts'
 import { lifecycle } from './lifecycle.ts'
 const name = 'VS Code · Copilot'
 const events: Record<string, string> = {
@@ -9,12 +10,15 @@ const events: Record<string, string> = {
   postToolUse: 'PostToolUse',
   subagentStop: 'SubagentStop',
   agentStop: 'Stop',
+  sessionEnd: 'SessionEnd',
 }
 export const copilot: Adapter = {
   info: {
     id: 'copilot',
     name,
     description: 'Copilot agent sessions in VS Code or the Copilot CLI.',
+    monitoring:
+      'Relay reads CLI session events or VS Code chat records. Child counts require a matching agent ID.',
     next: 'Check Agent Customizations → Hooks under Copilot in VS Code and start a new chat.',
   },
   detection: {
@@ -36,12 +40,22 @@ export const copilot: Adapter = {
     passEvent: true,
     events: Object.keys(events),
   }),
+  recover: recoverCopilot,
+  tokenTotal: copilotTotal,
   normalize(raw, capture) {
+    if (
+      events[String(raw.hook_event_name)] === 'SessionEnd' &&
+      !['complete', 'completed', 'error', 'abort', 'aborted', 'timeout'].includes(
+        String(raw.reason),
+      )
+    )
+      return []
     return lifecycle(
       name,
       {
         ...raw,
         hook_event_name: events[String(raw.hook_event_name)] ?? raw.hook_event_name,
+        status: raw.status ?? raw.reason ?? raw.stopReason ?? raw.stop_reason,
         session_id: raw.sessionId ?? raw.session_id,
         agent_id: raw.agentId ?? raw.agent_id,
         agent_type: raw.agentName ?? raw.agentType ?? raw.agent_type,

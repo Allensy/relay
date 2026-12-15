@@ -1,7 +1,8 @@
 import { dirname } from 'node:path'
 import { existsSync, createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
-import type { AgentEvent } from '../src/events.ts'
+import { parseEvent, type AgentEvent } from '../src/events.ts'
+import { candidates } from './recovery.ts'
 import type { ToolState } from '../src/integrations.ts'
 import type { Adapter, Input } from './adapters/types.ts'
 import { locate as detect, settingsPath, type Host } from './platform.ts'
@@ -118,17 +119,26 @@ export function createIntegrations(adapters: readonly Adapter[]) {
     const file = capture && transcript?.path(input)
     const prompt = file && transcript ? await firstTask(file, transcript.task) : undefined
     const events = fromHook(id, input, capture, prompt)
-    if (events.length && tokenTotal) events[0].tokenTotal = await tokenTotal(input)
+    if (events.length && tokenTotal && events[0].tokenTotal === undefined)
+      events[0].tokenTotal = await tokenTotal(input)
     return events
   }
   async function recover(host: Host, recent: (tool: string) => AgentEvent[]) {
     const updates: AgentEvent[] = []
     for (const adapter of adapters) {
       if (!adapter.recover) continue
-      const events = recent(adapter.info.name)
-      if (!events.length) continue
-      const file = settingsPath(adapter.detection, host)
-      updates.push(...(await adapter.recover(dirname(file), host.env, events)))
+      try {
+        const events = recent(adapter.info.name)
+          .filter((e) => e.tool === adapter.info.name)
+          .map(restore)
+        const agents = candidates(events)
+        if (!agents.length) continue
+        const file = settingsPath(adapter.detection, host)
+        const results = await adapter.recover(dirname(file), host, agents)
+        updates.push(...results.map(parseEvent))
+      } catch {
+        // A missing or incompatible provider must not interrupt other adapters.
+      }
     }
     return updates
   }

@@ -623,6 +623,17 @@ nav a.active:after {
   color: var(--tone);
   min-width: 5px;
 }
+.unknown {
+  color: #e4b672;
+}
+.bar.unknown {
+  background: #342c22;
+  border: 1px dashed #926f3e;
+}
+.metric small {
+  color: #e4b672;
+  font-size: 11px;
+}
 .bar.running {
   background-image: repeating-linear-gradient(
     -52deg,
@@ -1548,5 +1559,17 @@ details .snippet pre {
 @media (max-width: 660px) {
   .task-preview {
     margin-left: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .metric:has(small) .spark {
+    display: none;
+  }
+  .metric small {
+    position: absolute;
+    bottom: 14px;
+    right: 10px;
+    font-size: 10px;
   }
 }

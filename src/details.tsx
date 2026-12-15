@@ -101,13 +101,23 @@ export function AgentDetails({
         <code>{a.id}</code>
         <CopyButton value={a.id} />
       </div>
+      {a.status === 'unknown' && (
+        <p className="block">
+          No events for five minutes. The agent may still be working. Duration ends at the last
+          observed event.
+        </p>
+      )}
       <div className="properties">
         <span>
           Duration<b>{duration((a.end ?? ctx.now) - a.start)}</b>
         </span>
         <span>
           Tokens
-          <b>{a.events.some((e) => e.tokens !== undefined) ? a.tokens.toLocaleString() : '—'}</b>
+          <b>
+            {a.events.some((e) => e.tokens !== undefined)
+              ? a.tokens.toLocaleString()
+              : 'Unreported'}
+          </b>
         </span>
         <span>
           Model<b>{a.model || '—'}</b>

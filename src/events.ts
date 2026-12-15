@@ -7,6 +7,7 @@ export interface AgentEvent {
   agentId: string
   kind: EventKind
   at: number
+  fallback?: boolean
   turnId?: string
   childSessionId?: string
   parentId?: string
@@ -20,7 +21,7 @@ export interface AgentEvent {
   tokens?: number
   tokenTotal?: number
 }
-export type Status = 'running' | 'completed' | 'failed'
+export type Status = 'running' | 'completed' | 'failed' | 'unknown'
 export interface Agent {
   key: string
   sessionKey: string
@@ -82,6 +83,7 @@ export function parseEvent(value: unknown): AgentEvent {
     if (v[key] !== undefined)
       event[key] = field(key, key === 'message' || key === 'instructions' ? 32000 : 200)
   }
+  if (v.fallback === true && (kind === 'completed' || kind === 'failed')) event.fallback = true
   if (event.parentId === event.agentId) throw Error('Agent cannot be its own parent')
   for (const key of ['tokens', 'progress'] as const) {
     const n = v[key]
@@ -107,7 +109,7 @@ export function parseEvent(value: unknown): AgentEvent {
 export function projectEvents(events: AgentEvent[]): Session[] {
   const sessions = new Map<string, Session>()
   const agents = new Map<string, Agent>()
-  const tokenTotals = new Map<string, number>()
+  const increments = new Map<string, number>()
   // Some tools give delegated agents independent sessions. Resolve links
   // before ordering events so a late dispatch can join earlier tool calls.
   const parents = new Map<string, Map<string, string>>()
@@ -160,11 +162,22 @@ export function projectEvents(events: AgentEvent[]): Session[] {
       agents.set(key, agent)
       session.agents.push(agent)
     }
-    if (e.tokenTotal !== undefined) {
-      const previous = tokenTotals.get(key) ?? 0
-      tokenTotals.set(key, Math.max(previous, e.tokenTotal))
-      e = { ...e, tokens: Math.max(0, e.tokenTotal - previous) }
+    // An idle notification or a delayed session close is only a fallback.
+    // Preserve an existing outcome and never apply it to another prompt.
+    if (e.fallback) {
+      const activeTurn = agent.events.findLast((event) => event.kind === 'started')?.turnId
+      if (activeTurn && e.turnId && activeTurn !== e.turnId) continue
+      if (agent.end !== undefined) {
+        if (e.tokenTotal === undefined || e.tokenTotal <= agent.tokens) continue
+        e = { ...e, kind: 'activity', message: 'Token usage updated' }
+      }
     }
+    // Local snapshots and per-request observations can cover the same calls.
+    // Count only growth in the larger of the two independently observed totals.
+    if (e.tokens !== undefined) increments.set(key, (increments.get(key) ?? 0) + e.tokens)
+    const observed = e.tokenTotal ?? increments.get(key)
+    if (observed !== undefined && (e.tokens !== undefined || e.tokenTotal !== undefined))
+      e = { ...e, tokens: Math.max(0, observed - agent.tokens) }
     agent.events.push(e)
     for (const prop of ['name', 'model', 'parentId', 'instructions'] as const) {
       if (e[prop]) agent[prop] = e[prop]
@@ -211,4 +224,17 @@ export function flow(agents: Agent[]) {
   visit(children.get(undefined) ?? [], 0)
   visit(agents, 0)
   return rows
+}
+
+// A display hint only. Never write a terminal event for a quiet or offline agent.
+export function withActivityStatus(sessions: Session[], now: number): Session[] {
+  return sessions.map((session) => ({
+    ...session,
+    agents: session.agents.map((agent) => {
+      const latest = agent.events.at(-1)!.at
+      return agent.status === 'running' && now - latest >= 5 * 60000
+        ? { ...agent, status: 'unknown' as const, end: latest }
+        : agent
+    }),
+  }))
 }

@@ -125,7 +125,9 @@ function Lane({ agent, ctx, span }: { agent: Agent; ctx: Context; span: number }
       >
         <span className={'label ' + (width < 0.21 ? (start > 0.5 ? 'before' : 'after') : '')}>
           <StatusIcon status={agent.status} />
-          <span>{duration((agent.end ?? now) - agent.start)}</span>
+          <span>
+            {agent.status === 'unknown' ? 'Unknown' : duration((agent.end ?? now) - agent.start)}
+          </span>
         </span>
       </span>
     </span>

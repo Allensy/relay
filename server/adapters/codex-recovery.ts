@@ -1,10 +1,11 @@
 import { readdir } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { projectEvents, type AgentEvent } from '../../src/events.ts'
+import type { AgentEvent, Agent } from '../../src/events.ts'
+import type { Host } from '../platform.ts'
+import { reconcile } from '../recovery.ts'
 import { readRollout } from './codex-usage.ts'
 
-export const waitingForPrompt = 'Turn complete · Waiting for prompt'
 const threadId = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
 
 async function directory(path: string) {
@@ -64,26 +65,21 @@ async function findRollout(home: string, id: string, at: number, path?: string) 
   if (name) return join(dir, name)
 }
 
-export async function recoverCodex(home: string, env: NodeJS.ProcessEnv, events: AgentEvent[]) {
-  const candidates = projectEvents(events)
-    .flatMap((session) => session.agents)
-    .flatMap((agent) => {
-      const last = agent.events.at(-1)!
-      const id = agent.id === 'main' ? last.sessionId : agent.id
-      if (
-        !threadId.test(id) ||
-        agent.events.some(
-          (e) =>
-            e.id.startsWith('codex-json-') ||
-            (e.tokens !== undefined && e.tokenTotal === undefined),
-        )
+export async function recoverCodex(home: string, { env }: Host, agents: Agent[]) {
+  const candidates = agents.flatMap((agent) => {
+    const last = agent.events.at(-1)!
+    const id = agent.id === 'main' ? last.sessionId : agent.id
+    if (
+      !threadId.test(id) ||
+      agent.events.some(
+        (e) =>
+          e.id.startsWith('codex-json-') || (e.tokens !== undefined && e.tokenTotal === undefined),
       )
-        return []
-      if (agent.end !== undefined && last.tokenTotal !== undefined) return []
-      return [{ agent, last, id }]
-    })
-    .sort((a, b) => b.last.at - a.last.at)
-    .slice(0, 24)
+    )
+      return []
+    if (agent.end !== undefined && last.tokenTotal !== undefined) return []
+    return [{ agent, last, id }]
+  })
   if (!candidates.length) return []
   const root = env.CODEX_SQLITE_HOME
   const index = await threads(
@@ -95,36 +91,7 @@ export async function recoverCodex(home: string, env: NodeJS.ProcessEnv, events:
     const row = index.get(id)
     const path = await findRollout(home, id, last.at, row?.path)
     const record = path ? await readRollout(path) : undefined
-    const turn = record?.turn
-    const turnId = agent.events.findLast((e) => e.turnId || e.kind === 'started')?.turnId
-    if (turnId && turn?.id && turn.id !== turnId) continue
-    const total = record?.total ?? row?.total
-    const finished =
-      agent.status === 'running' &&
-      turn &&
-      turn.kind !== 'started' &&
-      turn.at >= last.at &&
-      turn.at <= Date.now() + 60000
-    const usageChanged =
-      total !== undefined &&
-      (total > agent.tokens || !agent.events.some((e) => e.tokenTotal !== undefined))
-    if (!finished && !usageChanged) continue
-    const at = finished ? turn.at : last.at
-    const kind = finished ? turn.kind : 'activity'
-    let message = 'Token usage updated'
-    if (kind === 'failed') message = 'Turn interrupted'
-    if (kind === 'completed') message = agent.id === 'main' ? waitingForPrompt : 'Turn completed'
-    updates.push({
-      id: ['codex', agent.id, kind, at, total].join('-'),
-      tool: last.tool,
-      sessionId: last.sessionId,
-      agentId: agent.id,
-      turnId,
-      at,
-      kind,
-      tokenTotal: total,
-      message,
-    })
+    updates.push(...reconcile(agent, { turn: record?.turn, total: record?.total ?? row?.total }))
   }
   return updates
 }

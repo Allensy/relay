@@ -33,6 +33,8 @@ export function createApp(file: string, host: Host = currentHost(), service = in
 
   // Give adapters only recent lifecycle and counter metadata, never captured text.
   const recent = db.prepare(`SELECT tool, session AS sessionId, id,
+    event ->> '$.fallback' AS fallback,
+    event ->> '$.childSessionId' AS childSessionId, event ->> '$.parentId' AS parentId,
     event ->> '$.agentId' AS agentId, event ->> '$.turnId' AS turnId,
     event ->> '$.kind' AS kind, event ->> '$.at' AS at,
     event ->> '$.tokens' AS tokens, event ->> '$.tokenTotal' AS tokenTotal
@@ -49,13 +51,16 @@ export function createApp(file: string, host: Host = currentHost(), service = in
           .map((row) =>
             parseEvent({
               ...row,
+              fallback: row.fallback === 1,
+              childSessionId: row.childSessionId ?? undefined,
+              parentId: row.parentId ?? undefined,
               turnId: row.turnId ?? undefined,
               tokens: row.tokens ?? undefined,
               tokenTotal: row.tokenTotal ?? undefined,
             }),
           ),
       )
-      for (const update of updates) append(parseEvent(update))
+      for (const update of updates) append(update)
     } catch {
       // A local provider can be unavailable. Keep serving the recorded history.
     } finally {

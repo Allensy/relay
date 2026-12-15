@@ -1,16 +1,20 @@
 import type { Adapter } from './types.ts'
 import { hookSettings } from './configuration.ts'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
 import type { AgentEvent } from '../../src/events.ts'
 import type { Input } from './types.ts'
 import { object, str } from './lifecycle.ts'
+import { recoverHermes } from './hermes-records.ts'
+import { usage } from './records.ts'
 const name = 'Hermes Agent'
 export const hermes: Adapter = {
   info: {
     id: 'hermes',
     name,
     description: 'Delegated goals, child agents, tool calls and outcomes.',
+    monitoring:
+      'Relay uses model request hooks and the local session database for usage and turn outcomes.',
     next: 'Run hermes chat in a terminal and approve the Relay hooks when prompted.',
   },
   detection: {
@@ -24,6 +28,9 @@ export const hermes: Adapter = {
     handler: 'command',
     events: [
       'on_session_start',
+      'pre_llm_call',
+      'post_api_request',
+      'post_llm_call',
       'subagent_start',
       'on_tool_start',
       'post_tool_call',
@@ -32,6 +39,7 @@ export const hermes: Adapter = {
     ],
   }),
   normalize: hermesEvents,
+  recover: recoverHermes,
   // Older databases store the same child session key in agentId only.
   restore: (e) => (e.parentId && !e.childSessionId ? { ...e, childSessionId: e.agentId } : e),
 }
@@ -50,6 +58,7 @@ function hermesEvents(raw: Input, capture: boolean): AgentEvent[] {
     model: str(extra.model),
     project: str(basename(str(raw.cwd, 4000) ?? '')),
     kind: 'activity',
+    turnId: str(extra.turn_id),
   }
   if (event === 'subagent_start' || event === 'subagent_stop') {
     if (!child) return [{ ...e, message: 'Unlinked subagent event · ' + event }]
@@ -68,10 +77,29 @@ function hermesEvents(raw: Input, capture: boolean): AgentEvent[] {
       },
     ]
   }
-  if (event === 'on_session_start') return [{ ...e, kind: 'started' }]
+  if (event === 'post_api_request') {
+    const tokens = usage(extra.usage)
+    const request = str(extra.api_request_id)
+    if (!request || tokens === undefined || tokens > 1e10) return []
+    const id = createHash('sha256')
+      .update(JSON.stringify([session, request]))
+      .digest('hex')
+    return [{ ...e, id, tokens, message: 'Model usage reported' }]
+  }
+  if (event === 'on_session_start' || event === 'pre_llm_call')
+    return [
+      { ...e, kind: 'started', instructions: capture ? str(extra.user_message, 32000) : undefined },
+    ]
+  if (event === 'post_llm_call') return [{ ...e, kind: 'completed' }]
   if (event === 'on_session_end') {
     if (!extra.completed && !extra.interrupted && !extra.failed) return []
-    return [{ ...e, kind: extra.failed || extra.interrupted ? 'failed' : 'completed' }]
+    return [
+      {
+        ...e,
+        kind: extra.failed || extra.interrupted ? 'failed' : 'completed',
+        fallback: extra.completed === true && !extra.failed && !extra.interrupted,
+      },
+    ]
   }
   if (event !== 'on_tool_start' && event !== 'post_tool_call') return []
   const args = object(raw.tool_input)

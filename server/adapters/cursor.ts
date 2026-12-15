@@ -1,5 +1,6 @@
 import type { Adapter } from './types.ts'
 import { hookSettings } from './configuration.ts'
+import { recoverCursor, cursorTotal } from './cursor-records.ts'
 import { lifecycle } from './lifecycle.ts'
 const name = 'Cursor'
 const events: Record<string, string> = {
@@ -9,12 +10,15 @@ const events: Record<string, string> = {
   postToolUse: 'PostToolUse',
   subagentStop: 'SubagentStop',
   stop: 'Stop',
+  sessionEnd: 'SessionEnd',
 }
 export const cursor: Adapter = {
   info: {
     id: 'cursor',
     name,
     description: 'Local Cursor Agent sessions and subagent tasks.',
+    monitoring:
+      'Relay checks local transcripts for turn endings. Tokens are available only when Cursor saves usage for that conversation.',
     next: 'Check Cursor Settings → Hooks, then start a new local Agent chat.',
   },
   detection: {
@@ -28,14 +32,25 @@ export const cursor: Adapter = {
     windows: 'powershell',
     events: Object.keys(events),
   }),
+  recover: recoverCursor,
+  tokenTotal: cursorTotal,
   normalize(raw, capture) {
+    if (
+      events[String(raw.hook_event_name)] === 'SessionEnd' &&
+      !['complete', 'completed', 'error', 'abort', 'aborted', 'timeout'].includes(
+        String(raw.reason),
+      )
+    )
+      return []
     return lifecycle(
       name,
       {
         ...raw,
         hook_event_name: events[String(raw.hook_event_name)] ?? raw.hook_event_name,
+        status: raw.status ?? raw.reason,
         session_id: raw.parent_conversation_id ?? raw.conversation_id ?? raw.session_id,
         agent_id: raw.subagent_id ?? raw.agent_id,
+        turn_id: raw.generation_id,
         agent_type: raw.subagent_type ?? raw.agent_type,
         prompt: raw.prompt ?? raw.task,
         model: raw.subagent_model ?? raw.model,

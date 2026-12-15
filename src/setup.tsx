@@ -166,6 +166,7 @@ function Manage({
         <h2>{provider.name}</h2>
       </div>
       <p>{provider.description}</p>
+      {provider.monitoring && <p className="setup-note">{provider.monitoring}</p>}
       <h3>Settings on this computer</h3>
       <div className="block">
         <code>{tool.file}</code>
@@ -192,7 +193,7 @@ function Manage({
           <p>
             {capture
               ? 'Text can contain secrets. Relay stores it in plain text on this computer.'
-              : 'Only agent IDs, labels, tool names and lifecycle metadata will be stored.'}
+              : 'Relay stores agent IDs, labels, tool names, lifecycle metadata and reported token counts.'}
           </p>
           <div className="manage-actions">
             {!confirm && (

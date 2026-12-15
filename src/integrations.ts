@@ -3,6 +3,7 @@ export interface ProviderInfo {
   id: string
   name: string
   description: string
+  monitoring?: string
   next: string
   stream?: string
 }

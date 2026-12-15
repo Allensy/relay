@@ -3,7 +3,7 @@ import { hookSettings } from './configuration.ts'
 import { lifecycle, lifecycleEvents, object, str } from './lifecycle.ts'
 import { codexStream } from './codex-stream.ts'
 import { codexTokenTotal } from './codex-usage.ts'
-import { recoverCodex, waitingForPrompt } from './codex-recovery.ts'
+import { recoverCodex } from './codex-recovery.ts'
 
 const name = 'Codex'
 export const codex: Adapter = {
@@ -11,6 +11,7 @@ export const codex: Adapter = {
     id: 'codex',
     name,
     description: 'Desktop, CLI and editor sessions that support Codex hooks.',
+    monitoring: 'Relay checks the local thread index and transcripts for usage and missed stops.',
     next: 'Open /hooks in Codex to review Relay, then start a new session. Desktop support varies by version.',
     stream: 'codex-json',
   },
@@ -36,16 +37,7 @@ export const codex: Adapter = {
         return str(message.message, 32000)
     },
   },
-  normalize(input, capture, transcript) {
-    const events = lifecycle(name, input, capture, transcript)
-    const turnId = str(input.turn_id)
-    for (const event of events) {
-      if (event.agentId !== 'main') continue
-      if (turnId) event.turnId = turnId
-      if (event.kind === 'completed') event.message ??= waitingForPrompt
-    }
-    return events
-  },
+  normalize: (input, capture, transcript) => lifecycle(name, input, capture, transcript),
   recover: recoverCodex,
   tokenTotal: codexTokenTotal,
   stream: codexStream,

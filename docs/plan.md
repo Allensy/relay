@@ -37,3 +37,11 @@ Verify the installed hook command through the loopback API and browser. Cover pa
 2. Append a cumulative token snapshot when usage becomes available. End a running turn only on a matching completion or interruption. A new prompt must resume tracking.
 
 Acceptance requires the dashboard to recover a missed stop, show available tokens once per agent, and leave an active turn running. Verify with temporary Codex homes, the installed bridge and browser, a Codex CLI run against a local test provider, and the repository checks.
+
+## Usage and turn state across providers
+
+1. Share the rules for matching observed agents, applying usage snapshots and recording confirmed outcomes. Keep native records and hooks in each adapter.
+2. Read Claude Code transcripts, Hermes session records, Cursor conversations and Copilot CLI or VS Code histories on loopback. Use only reported counts, keep parent and child usage separate and avoid storing prompts or paths during recovery.
+3. Explain partial measurements and flag quiet agents with unconfirmed status. A new prompt must reopen a completed turn. Silence must never create a completion.
+
+Acceptance requires every built-in adapter to handle reported usage, missed terminal events, failures and follow-up prompts where matching evidence exists. Verify native fixtures, repeat polling, missing data, text privacy, the hook bridge and browser dashboard, then run repository checks and archive smoke tests.

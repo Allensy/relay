@@ -1,5 +1,15 @@
 import { type CSSProperties } from 'react'
-import { Bot, Check, CircleCheck, CircleX, Coins, LoaderCircle, Radio, X } from 'lucide-react'
+import {
+  Bot,
+  Check,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  Coins,
+  LoaderCircle,
+  Radio,
+  X,
+} from 'lucide-react'
 import cursor from '@lobehub/icons-static-svg/icons/cursor.svg'
 import copilot from '@lobehub/icons-static-svg/icons/githubcopilot.svg'
 import hermes from '@lobehub/icons-static-svg/icons/hermesagent.svg'
@@ -134,6 +144,7 @@ export function Sprite({ look }: { look: Look }) {
   )
 }
 export function StatusIcon({ status }: { status: Status }) {
+  if (status === 'unknown') return <CircleHelp size={14} />
   return status === 'running' ? (
     <LoaderCircle className="spin" size={13} />
   ) : status === 'failed' ? (
@@ -210,6 +221,8 @@ export function Metrics({
   sample: boolean
 }) {
   const events = agents.flatMap((a) => a.events)
+  const reported = agents.filter((a) => a.events.some((e) => e.tokens !== undefined)).length
+  const unknown = agents.filter((a) => a.status === 'unknown').length
   return (
     <section className="metrics" aria-label="Metrics">
       {metrics.map(({ key, title, icon: Icon, color }, i) => {
@@ -238,6 +251,14 @@ export function Metrics({
             <div>
               <Icon size={17} />
               {title}
+              {tokens && reported > 0 && reported < agents.length && (
+                <small title={reported + ' of ' + agents.length + ' agents reported usage'}>
+                  Partial
+                </small>
+              )}
+              {key === 'running' && unknown > 0 && (
+                <small title="No recent events for these agents">{unknown} unknown</small>
+              )}
             </div>
             {missingUsage ? (
               <strong
