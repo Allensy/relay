@@ -30,7 +30,9 @@ type Panel = { type: 'Agent details' | 'Session details'; id: string }
 
 function App() {
   const { events, connection } = useStream()
-  const [now, setNow] = useState(Date.now)
+  const [clock, setClock] = useState(Date.now)
+  // An incoming event can be newer than the last one-second timer tick.
+  const now = useMemo(() => Date.now(), [clock, events])
   const [page, setPage] = useState(location.hash.slice(1) || 'Monitor')
   const [demo, setDemo] = useState(false)
   const [range, setRange] = useState(15)
@@ -48,7 +50,7 @@ function App() {
       setPanel(undefined)
     }
     window.addEventListener('hashchange', update)
-    const timer = setInterval(() => setNow(Date.now()), 1000)
+    const timer = setInterval(() => setClock(Date.now()), 1000)
     return () => {
       clearInterval(timer)
       window.removeEventListener('hashchange', update)

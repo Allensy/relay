@@ -359,10 +359,12 @@ test('live monitor reports usage, missing stops and unknown activity across prov
     ['VS Code · Copilot', '92'],
   ]) {
     await filter.selectOption(tool)
-    await expect(page.locator('.metric').first().locator('strong')).toHaveText('0', {
+    // A zero running count can also mean that no events have arrived yet.
+    // Wait for a positive outcome across the ten-second recovery poll.
+    await expect(page.locator('.metric').nth(1).locator('strong'), tool).toHaveText('1', {
       timeout: 15000,
     })
-    await expect(page.locator('.metric').nth(1).locator('strong')).toHaveText('1')
+    await expect(page.locator('.metric').first().locator('strong'), tool).toHaveText('0')
     await expect(tokens.locator('strong')).toHaveText(total)
   }
   expect(await (await request.get('/api/v1/events')).text()).not.toContain('private text')
