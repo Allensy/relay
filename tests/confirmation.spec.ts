@@ -1,30 +1,37 @@
-import { expect } from '@playwright/test'
+import { expect, type APIRequestContext } from '@playwright/test'
 import { integrations } from '../server/registry.ts'
 import { test } from './relay-fixture.ts'
 
-test('only confirmed workers enter counts, usage, feed, timeline and session details for every tool', async ({
+async function seedConfirmedAndUnmatched(
+  request: APIRequestContext,
+  url: string,
+  { id, name: tool }: (typeof integrations.catalog)[number],
+) {
+  const at = Date.now() - 40000
+  const root = id === 'hermes' ? 'relay' : 'main'
+  const events = [
+    { agentId: root, kind: 'started', name: 'Main agent' },
+    { agentId: '0d0947', kind: 'started', name: 'general-purpose', parentId: root },
+    { agentId: '98de04', kind: 'completed', message: 'Orphan result', tokens: 900 },
+    { agentId: '0d0947', kind: 'completed', tokens: 5 },
+    { agentId: root, kind: 'completed', tokens: 10 },
+    { agentId: 'a019ce', kind: 'failed', durationMs: 5100, tokens: 1000 },
+  ]
+  for (const [i, event] of events.entries()) {
+    const response = await request.post(url + '/api/v1/events', {
+      data: { ...event, id: String(i), tool, sessionId: 'relay', at: at + i * 7000 },
+    })
+    expect(response.status()).toBe(201)
+  }
+}
+
+test('the combined dashboard counts confirmed agents across all integrations', async ({
   page,
   relay,
   request,
 }) => {
-  const at = Date.now() - 40000
-  for (const { name: tool, id } of integrations.catalog) {
-    const root = id === 'hermes' ? 'relay' : 'main'
-    const events = [
-      { agentId: root, kind: 'started', name: 'Main agent' },
-      { agentId: '0d0947', kind: 'started', name: 'general-purpose', parentId: root },
-      { agentId: '98de04', kind: 'completed', message: 'Orphan result', tokens: 900 },
-      { agentId: '0d0947', kind: 'completed', tokens: 5 },
-      { agentId: root, kind: 'completed', tokens: 10 },
-      { agentId: 'a019ce', kind: 'failed', durationMs: 5100, tokens: 1000 },
-    ]
-    for (const [i, event] of events.entries()) {
-      const response = await request.post(relay.url + '/api/v1/events', {
-        data: { ...event, id: String(i), tool, sessionId: 'relay', at: at + i * 7000 },
-      })
-      expect(response.status()).toBe(201)
-    }
-  }
+  for (const provider of integrations.catalog)
+    await seedConfirmedAndUnmatched(request, relay.url, provider)
   await page.goto(relay.url + '/#Monitor')
   await expect(page.locator('.agent')).toHaveCount(integrations.catalog.length * 2)
   const unmatched = page.locator('main .unidentified')
@@ -34,21 +41,9 @@ test('only confirmed workers enter counts, usage, feed, timeline and session det
   await unmatched.locator('summary').click()
   for (const { name } of integrations.catalog) {
     await page.getByLabel('Filter tools').selectOption(name)
-    await expect(page.locator('.timeline .count')).toHaveText('2')
-    await expect(page.locator('.group-link')).toHaveText('2 agents')
-    await expect(page.locator('.agent.child')).toHaveCount(1)
-    await expect(page.locator('.metric strong')).toHaveText(['0', '2', '0', '15'])
-    await expect(page.locator('.feed')).not.toContainText('Orphan result')
+    await expect(page.locator('.agent')).toHaveCount(2)
     await expect(unmatched.locator('.event')).toHaveCount(2)
     await expect(unmatched).toContainText(name)
-    await expect(unmatched).toContainText('98de04')
-    await expect(unmatched).toContainText('a019ce')
-    await page.getByTitle('View session').click()
-    const dialog = page.getByRole('dialog')
-    await expect(dialog.locator('.session-agent')).toHaveCount(2)
-    await dialog.locator('summary').click()
-    await expect(dialog.locator('.unidentified')).toContainText('Orphan result')
-    await page.keyboard.press('Escape')
   }
   await page.getByTitle('List view').click()
   await expect(page.locator('.agent')).toHaveCount(2)
@@ -61,6 +56,33 @@ test('only confirmed workers enter counts, usage, feed, timeline and session det
     page.locator('.session-row').filter({ hasText: '2 unidentified events' }),
   ).toHaveCount(integrations.catalog.length)
 })
+
+for (const provider of integrations.catalog) {
+  test(
+    provider.name +
+      ' separates confirmed workers and unmatched activity in the monitor and session details',
+    async ({ page, relay, request }) => {
+      await seedConfirmedAndUnmatched(request, relay.url, provider)
+      await page.goto(relay.url + '/#Monitor')
+      await expect(page.locator('.timeline .count')).toHaveText('2')
+      await expect(page.locator('.group-link')).toHaveText('2 agents')
+      await expect(page.locator('.agent.child')).toHaveCount(1)
+      await expect(page.locator('.metric strong')).toHaveText(['0', '2', '0', '15'])
+      await expect(page.locator('.feed')).not.toContainText('Orphan result')
+      const unmatched = page.locator('main .unidentified')
+      await unmatched.locator('summary').click()
+      await expect(unmatched.locator('.event')).toHaveCount(2)
+      await expect(unmatched).toContainText(provider.name)
+      await expect(unmatched).toContainText('98de04')
+      await expect(unmatched).toContainText('a019ce')
+      await page.getByTitle('View session').click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.locator('.session-agent')).toHaveCount(2)
+      await dialog.locator('summary').click()
+      await expect(dialog.locator('.unidentified')).toContainText('Orphan result')
+    },
+  )
+}
 
 test('unmatched history is accessible on its own and replays exactly once on a late assignment', async ({
   page,
