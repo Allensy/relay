@@ -14,7 +14,7 @@ import { flow, withActivityStatus, projectEvents, type Session, type Agent } fro
 import { useStream } from './useStream'
 import { demoEvents } from './demo'
 import { appearance, Metrics, ToolIcon } from './visuals'
-import { Activity, Timeline, Empty } from './monitor'
+import { Activity, Timeline, Empty, UnidentifiedActivity } from './monitor'
 import { AgentDetails, SessionDetails, Dialog } from './details'
 import { Setup } from './setup'
 import './style.css'
@@ -79,9 +79,10 @@ function App() {
         .map((s) => ({
           ...s,
           tree: flow(s.agents),
+          unidentified: s.unidentified.filter((e) => e.at <= now && e.at >= now - span),
           agents: s.agents.filter((a) => a.start <= now && (!a.end || a.end >= now - span)),
         }))
-        .filter((s) => s.agents.length),
+        .filter((s) => s.agents.length || s.unidentified.length),
     [tool, sessions, span, second],
   )
   const visible = useMemo(() => shown.flatMap((s) => s.agents), [shown])
@@ -168,6 +169,12 @@ function App() {
                           {s.tool} / {s.project || s.id}
                         </b>
                         <code>{s.id}</code>
+                        {s.unidentified.length > 0 && (
+                          <small>
+                            {s.unidentified.length} unidentified{' '}
+                            {s.unidentified.length === 1 ? 'event' : 'events'}
+                          </small>
+                        )}
                       </span>
                       <span>
                         {s.agents.length} {s.agents.length === 1 ? 'agent' : 'agents'}
@@ -253,6 +260,7 @@ function App() {
               span={span}
               sample={demo && !tool && range === 15}
             />
+            <UnidentifiedActivity sessions={shown} />
             <div className="dashboard">
               <Timeline sessions={shown} ctx={ctx} span={span} inspect={inspect} />
               <Activity key={[tool, range, demo].join()} agents={visible} ctx={ctx} />

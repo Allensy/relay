@@ -35,6 +35,8 @@ Open [127.0.0.1:3000](http://127.0.0.1:3000) and keep the terminal open. On subs
 3. Approve the hooks in your tool and start a new session. Ask the agent to delegate a small task, such as reviewing a README.
 4. Check **Last event** to confirm that Relay received activity. Open **Monitor** to compare overlapping tasks, or **Sessions** to revisit an earlier run.
 
+Relay counts agents with a recorded start or assignment. Expand **Unidentified activity** to inspect unmatched events separately. Relay updates the counts when a matching start or assignment arrives.
+
 **Configured** means the hooks were saved. If the timeline stays empty, [check approvals, profiles, and tool support](docs/setup.md#if-the-monitor-stays-empty). A cloud agent can only report to a Relay instance it can reach.
 
 <details>

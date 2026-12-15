@@ -42,6 +42,7 @@ send_relay_event '{"id":"5","tool":"Worker","sessionId":"build-31","agentId":"le
 | `kind` | Required. One of `started`, `assigned`, `activity`, `completed`, `failed`. |
 | `at` | Optional Unix milliseconds. Defaults to receipt time. Up to 60 seconds of future clock skew allowed. |
 | `turnId` | Optional provider identifier for a single turn. Relay uses it to match the current prompt to a local completion record. |
+| `unlinked` | Optional boolean for `activity` only. Set it when a child hook lacks an ID and the event uses its caller’s ID for routing. Relay keeps it out of the caller’s history. |
 | `fallback` | Optional boolean for a secondary completion or failure signal. Set it to true to preserve an existing outcome or ignore a mismatched turn ID. |
 | `parentId` | Calling agent ID in the same session. Omit for a root. |
 | `childSessionId` | Optional session ID used by a delegated agent for subsequent events. Relay joins those events to this flow within the same tool. |
@@ -55,6 +56,8 @@ send_relay_event '{"id":"5","tool":"Worker","sessionId":"build-31","agentId":"le
 | `tokenTotal` | Optional cumulative token count for this agent. Use a nonnegative safe integer and omit `tokens` on the same event. For a single agent, consistently send either increments or cumulative totals. |
 
 When a worker runs in its own session, send `childSessionId` on the **worker's** event in the caller session. For example, a worker with `agentId: "test"` and `parentId: "lead"` in `build-31` can declare `childSessionId: "check-42"`. Its events in `check-42` can use `test` or the local root `main`. A nested worker there with `parentId: "main"` appears under `test`. Each child session should have a single owner within its tool. Custom tools need explicit links to join sessions.
+
+Send `started` or `assigned` for each agent, including the root. Relay keeps unmatched events under **Unidentified activity** until a start or assignment identifies the same worker. If a result arrived first, send an assignment or a start with the original start timestamp. Relay can then include the result and its measured usage exactly once.
 
 Use a new agent ID per independently tracked task. A new `started` event for a finished agent reopens the same row. Previous messages remain in its history. An `activity` event cannot reopen a completed task. Events are applied by timestamp with receive order breaking ties.
 

@@ -16,6 +16,7 @@ Run Relay in the environment where the agent's hooks execute. A local browser ca
 | Symptom | What to check |
 | --- | --- |
 | Configured, no events yet | Keep the Relay terminal open. Confirm the active profile, hook approvals and execution host, then start a new agent session. |
+| Unidentified activity | Expand this section to see events without a matching start or assignment. Check that the tool sends both the worker ID and its start or assignment. Later matches move into the worker history automatically. |
 | Main agent only | Confirm that the tool actually delegated work and emitted child identifiers. A tool call alone may have no child ID. |
 | Tokens used shows “No usage reported” | The selected agents have no recorded usage. Run Relay as the same user and in the same environment as the agent. Check the home overrides below. For Codex, also check `CODEX_SQLITE_HOME` if set. Keep the monitor open for a polling cycle (about ten seconds). Text capture can stay off. [See how tokens are counted](architecture.md#token-accounting). |
 | Tokens used shows “Session total only” | The tool supplied a cumulative counter without a measured increase in this window. Agent details show the session total. A later prompt can establish an increase. |

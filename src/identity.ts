@@ -87,13 +87,14 @@ function linksForTool(tool: string, records: AgentEvent[]) {
 export function identities(events: AgentEvent[]) {
   const byTool = new Map<string, AgentEvent[]>()
   for (const e of events) {
+    if (e.unlinked) continue
     if (!byTool.has(e.tool)) byTool.set(e.tool, [])
     byTool.get(e.tool)!.push(e)
   }
   const index = new Map<string, Map<string, Owner>>()
   for (const [tool, records] of byTool) index.set(tool, linksForTool(tool, records))
   return (e: AgentEvent) => {
-    const owner = index.get(e.tool)!.get(e.sessionId)
+    const owner = index.get(e.tool)?.get(e.sessionId)
     const root = nativeRoot(e.tool, e.sessionId)
     const sessionId = owner?.sessionId ?? e.sessionId
     const local = owner?.agentId ?? root

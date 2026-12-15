@@ -60,6 +60,57 @@ function ActionIcon({ e }: { e: AgentEvent }) {
   return <Zap />
 }
 
+export function UnidentifiedActivity({ sessions }: { sessions: Session[] }) {
+  const count = sessions.reduce((n, s) => n + s.unidentified.length, 0)
+  const [open, setOpen] = useState(false)
+  if (!count) return null
+  return (
+    <details className="panel unidentified" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <ChevronRight size={16} />
+        Unidentified activity
+        <span className="count">
+          {count} {count === 1 ? 'event' : 'events'}
+        </span>
+      </summary>
+      {open && (
+        <>
+          <p>
+            Relay couldn’t match these events to an agent start or assignment. They’re excluded from
+            agent and token totals.
+          </p>
+          <div className="scroll">
+            {sessions
+              .flatMap((s) => s.unidentified)
+              .sort((a, b) => b.at - a.at)
+              .map((e) => (
+                <div className="event" key={JSON.stringify([e.tool, e.sessionId, e.id])}>
+                  <time title={new Date(e.at).toLocaleString()}>{time(e.at, true)}</time>
+                  <div>
+                    <strong>
+                      {e.tool} · {e.kind}
+                    </strong>
+                    <code>
+                      {e.sessionId} / {e.unlinked ? 'Missing agent ID' : e.agentId}
+                    </code>
+                    {e.name && !e.unlinked && <p>{e.name}</p>}
+                    {e.instructions && <p>{e.instructions}</p>}
+                    {(e.message || e.action) && <p>{e.message || e.action}</p>}
+                    {e.durationMs !== undefined && (
+                      <p>
+                        Reported duration {e.durationMs < 1000 ? '<1s' : duration(e.durationMs)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+          </div>
+        </>
+      )}
+    </details>
+  )
+}
+
 export function Activity({ agents, ctx }: { agents: Agent[]; ctx: Context }) {
   const entries = useMemo(
     () =>

@@ -53,10 +53,14 @@ test('split Copilot hooks and a transcript-only failure converge and survive a r
     child.stdin!.end(JSON.stringify({ sessionId, ...fields }))
     expect((await done)[0]).toBe(0)
   }
+  const unmatched = randomUUID()
   const verify = async () => {
     await page.goto(app.url + '/#Monitor')
     await expect(page.locator('.agent')).toHaveCount(3)
     await expect(page.locator('.group')).toHaveCount(1)
+    await page.locator('.unidentified summary').click()
+    await expect(page.locator('.unidentified .event')).toHaveCount(1)
+    await expect(page.locator('.unidentified')).toContainText(unmatched)
     await expect(page.locator('.agent.root')).toHaveText(/Main agent/)
     await expect(
       page.locator('.child').filter({ hasText: 'explore' }).locator('.bar.failed'),
@@ -99,6 +103,7 @@ test('split Copilot hooks and a transcript-only failure converge and survive a r
     await hook('userPromptSubmitted', { ...general, sessionId: succeeded })
     await hook('agentStop', { ...general, sessionId: succeeded })
     await hook('subagentStop', general)
+    await hook('subagentStop', { agentId: unmatched, parentAgentId: sessionId })
     await hook('agentStop')
     const count = await verify()
     await app.close()

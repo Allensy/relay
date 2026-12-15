@@ -15,7 +15,7 @@ const end: AgentEvent = { ...base, id: 'end', kind: 'completed', at: 5000 }
 
 for (const { id, name: tool } of integrations.catalog) {
   test(
-    tool + ' groups stop-only children, honors measured times and preserves nested dispatches',
+    tool + ' separates orphan stops, honors measured times and preserves nested dispatches',
     () => {
       const hermes = id === 'hermes'
       const root = hermes ? 'session' : 'main'
@@ -39,6 +39,7 @@ for (const { id, name: tool } of integrations.catalog) {
         })
       }
       const [session] = projectEvents([
+        { ...base, tool, agentId: 'named', kind: 'assigned', parentId: root },
         stop('named', 350),
         stop('nested'),
         stop('orphan'),
@@ -52,13 +53,16 @@ for (const { id, name: tool } of integrations.catalog) {
           [root, 0],
           ['named', 1],
           ['nested', 2],
-          ['orphan', 1],
         ],
       )
       const measured = rows[1].agent
       assert.equal(measured.end! - measured.start, 350)
       assert.ok(measured.timed)
-      const missing = rows[3].agent
+      assert.deepEqual(
+        session.unidentified.map((e) => e.agentId),
+        ['orphan'],
+      )
+      const missing = rows[2].agent
       assert.equal(missing.name, 'Subagent')
       assert.ok(!missing.timed)
       assert.equal(missing.status, 'completed')
@@ -81,9 +85,12 @@ for (const { id, name: tool } of integrations.catalog) {
     assert.equal(windowUsage(agent, 8000, 3000).total, 42)
     assert.equal(windowUsage(agent, 8000, 8000).total, 242)
     assert.equal(windowUsage(agent, 8000, 1000).total, undefined)
-    const lone = projectEvents([{ ...end, tool, agentId, tokenTotal: 7_800_000 }])[0].agents[0]
+    const assigned = { ...base, tool, agentId, kind: 'assigned' as const }
+    const lone = projectEvents([assigned, { ...end, tool, agentId, tokenTotal: 7_800_000 }])[0]
+      .agents[0]
     assert.equal(windowUsage(lone, 6000, 6000).total, undefined)
     const recent = projectEvents([
+      assigned,
       { ...end, tool, agentId, tokenTotal: 7_800_042, tokenBaseline: 7_800_000 },
     ])[0].agents[0]
     assert.equal(windowUsage(recent, 6000, 6000).total, 42)
@@ -93,6 +100,7 @@ for (const { id, name: tool } of integrations.catalog) {
 test('custom senders preserve independent roots, allow explicit baselines and validate durations', () => {
   const [session] = projectEvents([
     base,
+    { ...base, id: 'assign', agentId: 'other', kind: 'assigned' },
     { ...end, agentId: 'other', tokenTotal: 50, durationMs: 1200 },
   ])
   assert.deepEqual(

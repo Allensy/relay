@@ -33,7 +33,7 @@ export function createApp(file: string, host: Host = currentHost(), service = in
 
   // Give adapters only recent lifecycle and counter metadata, never captured text.
   const recent = db.prepare(`SELECT tool, session AS sessionId, id,
-    event ->> '$.fallback' AS fallback,
+    event ->> '$.fallback' AS fallback, event ->> '$.unlinked' AS unlinked,
     event ->> '$.childSessionId' AS childSessionId, event ->> '$.parentId' AS parentId,
     event ->> '$.agentId' AS agentId, event ->> '$.turnId' AS turnId,
     event ->> '$.kind' AS kind, event ->> '$.at' AS at,
@@ -53,6 +53,7 @@ export function createApp(file: string, host: Host = currentHost(), service = in
             parseEvent({
               ...row,
               fallback: row.fallback === 1,
+              unlinked: row.unlinked === 1,
               childSessionId: row.childSessionId ?? undefined,
               parentId: row.parentId ?? undefined,
               turnId: row.turnId ?? undefined,

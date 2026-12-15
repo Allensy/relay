@@ -303,7 +303,7 @@ test('late fallback hooks preserve failures and cannot close a newer prompt', (t
   assert.equal(projectEvents([start, error, next, idle])[0].agents[0].status, 'running')
 })
 
-test('stop-only Claude agent can recover a duration and turn usage from its own transcript', async (t) => {
+test('Claude stop retains transcript duration and usage until a matching assignment arrives', async (t) => {
   const { file, at, timestamp } = fixture(t)
   const agent_transcript_path = file(
     ['child.jsonl'],
@@ -329,7 +329,20 @@ test('stop-only Claude agent can recover a duration and turn usage from its own 
     },
     false,
   )
-  const [agent] = projectEvents(events)[0].agents
+  const [pending] = projectEvents(events)
+  assert.equal(pending.agents.length, 0)
+  assert.equal(pending.unidentified[0].durationMs, 1000)
+  const [agent] = projectEvents([
+    ...events,
+    {
+      id: 'task',
+      kind: 'assigned',
+      agentId: 'worker',
+      tool: 'Claude Code',
+      sessionId: 'example',
+      at: Date.now(),
+    },
+  ])[0].agents
   assert.equal(agent.end! - agent.start, 1000)
   assert.equal(windowUsage(agent, Date.now(), 60000).total, 123)
   assert.doesNotMatch(JSON.stringify(events), /private|jsonl/)

@@ -9,6 +9,7 @@ export interface AgentEvent {
   agentId: string
   kind: EventKind
   at: number
+  unlinked?: boolean
   fallback?: boolean
   turnId?: string
   childSessionId?: string
@@ -48,6 +49,7 @@ export interface Session {
   id: string
   project: string
   agents: Agent[]
+  unidentified: AgentEvent[]
   start: number
   latest: number
 }
@@ -88,6 +90,7 @@ export function parseEvent(value: unknown): AgentEvent {
     if (v[key] !== undefined)
       event[key] = field(key, key === 'message' || key === 'instructions' ? 32000 : 200)
   }
+  if (kind === 'activity' && v.unlinked === true) event.unlinked = true
   if (v.fallback === true && (kind === 'completed' || kind === 'failed')) event.fallback = true
   if (event.parentId === event.agentId) throw Error('Agent cannot be its own parent')
   for (const key of ['tokens', 'progress'] as const) {
@@ -161,17 +164,28 @@ export function windowUsage(agent: Agent, now: number, span: number) {
   return { samples, total }
 }
 
+function agentKey(e: AgentEvent) {
+  return JSON.stringify([e.tool, e.sessionId, e.agentId])
+}
+
 export function projectEvents(events: AgentEvent[]): Session[] {
   const sessions = new Map<string, Session>()
   const agents = new Map<string, Agent>()
   const counters = new Map<Agent, Counter>()
   const closedByCaller = new Set<Agent>()
   const resolve = identities(events)
+  // A dispatch can arrive after its result, even on a later page or in another session.
+  // Match the entire resolved identity before replay so earlier events keep their timestamps.
+  const confirmed = new Set<string>()
+  for (const record of events) {
+    if (record.kind === 'started' || record.kind === 'assigned')
+      confirmed.add(agentKey(resolve(record).event))
+  }
   for (const record of events.toSorted((a, b) => a.at - b.at)) {
     const { event, secondary } = resolve(record)
     let e = event
     const sessionKey = JSON.stringify([e.tool, e.sessionId])
-    const key = JSON.stringify([e.tool, e.sessionId, e.agentId])
+    const key = agentKey(e)
     let session = sessions.get(sessionKey)
     if (!session) {
       session = {
@@ -180,6 +194,7 @@ export function projectEvents(events: AgentEvent[]): Session[] {
         id: e.sessionId,
         project: '',
         agents: [],
+        unidentified: [],
         start: e.at,
         latest: e.at,
       }
@@ -187,6 +202,10 @@ export function projectEvents(events: AgentEvent[]): Session[] {
     }
     if (e.project) session.project = e.project
     session.latest = e.at
+    if (e.unlinked || !confirmed.has(key)) {
+      session.unidentified.push(e)
+      continue
+    }
     let agent = agents.get(key)
     if (!agent) {
       agent = {
@@ -261,7 +280,7 @@ export function projectEvents(events: AgentEvent[]): Session[] {
       session.start = Math.min(session.start, agent.start)
     }
   }
-  // Resolve after replay so a late main event also repairs older stop-only rows.
+  // Resolve after replay so a late main event also repairs earlier child rows.
   for (const session of sessions.values()) {
     const root = nativeRoot(session.tool, session.id)
     if (!root) continue

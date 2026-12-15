@@ -69,3 +69,11 @@ Acceptance requires the five-row example to become one root with two children, o
 3. Label turn duration and session usage separately from windowed tokens.
 
 Acceptance requires switching on capture for one integration without closing the dialog, preserving existing history and all other tools, and showing instructions from a subsequent hook. Check each built-in integration through an isolated server, include save failures and read-only views, and run the repository and packaging checks.
+
+## Confirmed agents and unidentified activity
+
+1. Resolve cross-session identities first. Require a start or assignment for each distinct tool, resolved session and agent ID. Separate child hooks that omit an ID from the caller.
+2. Keep unmatched events inspectable in Monitor and Sessions. Exclude them from agent counts, timelines, status and token metrics, confirmed histories and the normal feed. Rebuild from the original events when new evidence arrives.
+3. Reproduce one root, one worker and two unmatched stops with all five adapters. Verify two counted agents and two separate events, late evidence, missing IDs, linked sessions, filters and persistence. Cover custom senders and Codex streams. Run the Node, Chromium, build, format and package checks.
+
+This supersedes the earlier requirement to display every stop as a child.

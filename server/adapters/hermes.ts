@@ -63,7 +63,7 @@ function hermesEvents(raw: Input, capture: boolean): AgentEvent[] {
     turnId: str(extra.turn_id),
   }
   if (event === 'subagent_start' || event === 'subagent_stop') {
-    if (!child) return [{ ...e, message: 'Unlinked subagent event · ' + event }]
+    if (!child) return [{ ...e, unlinked: true, message: 'Unlinked subagent event · ' + event }]
     e.childSessionId = child
     e.parentId = caller ?? session
     if (!str(extra.conversation_id)) e.sessionId = e.parentId

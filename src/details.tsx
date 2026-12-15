@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronRight, Copy, X } from 'lucide-react'
 import { flow, windowUsage, type Agent, type Session } from './events'
 import { CaptureSettings } from './capture'
-import { action, type Context } from './monitor'
+import { action, UnidentifiedActivity, type Context } from './monitor'
 import { agentDuration, Sprite, StatusIcon, time, tint, ToolIcon } from './visuals'
 
 export function Dialog({
@@ -186,8 +186,9 @@ export function SessionDetails({ s, ctx }: { s: Session; ctx: Context }) {
         <code>{s.id}</code>
         <CopyButton value={s.id} />
       </div>
-      <p>Started {new Date(s.start).toLocaleString()}</p>
-      <h3>Agent flow</h3>
+      <p>First event {new Date(s.start).toLocaleString()}</p>
+      <UnidentifiedActivity sessions={[s]} />
+      {s.agents.length > 0 && <h3>Agent flow</h3>}
       {flow(s.agents).map(({ agent: a, depth }) => (
         <button
           key={a.key}

@@ -13,7 +13,10 @@ flowchart LR
   API <-->|Append and read| Store[(SQLite event log)]
   API -->|Fetch events by cursor| Links[Resolve worker and session IDs]
   Setup -->|Recent provider events| Links
-  Links -->|Replay by time| Projection[Session and agent history]
+  Links --> Evidence{Start or assignment for this identity?}
+  Evidence -->|Yes| Projection[Replay confirmed agent history]
+  Evidence -->|No or missing child ID| Unmatched[Unidentified activity]
+  Unmatched -->|Separate event list| UI
   Projection -->|One candidate per worker| Recovery
   Projection -->|Resolve parents and elapsed time| UI[React monitor]
   Projection -->|Usage increments| Window[Selected time range]
@@ -49,6 +52,12 @@ Relay installs a command in the tool's user settings on explicit confirmation fr
 
 After an insert, the server notifies connected browsers. The browser fetches pages after its last cursor and polls every ten seconds to recover missed notifications. It orders events by timestamp, resolves parent and child links, and renders each agent's state and history. Session and agent identities are scoped by tool. Demo events stay in the browser.
 
+### Confirming agents
+
+Relay checks for a `started` or `assigned` event for each tool, resolved session and full agent ID before replaying history. This applies to roots, workers, CLI streams and custom senders. A role, progress report, duration, token count, failure or stop alone cannot establish an agent. Child hooks that omit the child ID carry an `unlinked` flag so they stay separate even when the caller has a start.
+
+**Unidentified activity** counts individual events. The monitor filters them by tool and event time. Session details show the full history. These records stay out of the timeline, agent flow, regular feed, status counts and token totals. When a matching start or assignment arrives, Relay replays the original events in time order. No database migration or guessed worker identity is needed.
+
 ### Hierarchy and timing
 
 Relay resolves child sessions before ordering events. A nested dispatch takes precedence over a default link to the main agent. For built-in integrations, a child without a parent link appears under the observed root of the same session. Hermes uses its session ID as the root. The other adapters use `main`. A missing root never creates a synthetic agent. Custom senders can have multiple independent roots. Search and time filters preserve the depth of each matching row.
@@ -59,13 +68,13 @@ For example, Copilot CLI can report a worker's delegation in session A, then sen
 - For built-in tools, Relay can also recognize a worker session by a full session ID matching the worker ID and a known caller. A session containing only one worker can join a unique caller by matching both the worker and parent IDs. A project name, role or displayed ID suffix never establishes ownership.
 - The dashboard rebuilds the links as event pages arrive. The stored events remain intact. When the caller records an outcome, delayed worker activity cannot reopen it or overwrite the result. A new dispatch by the caller can restart the worker. Missing outcome evidence still follows the inactivity rule below.
 
-A native duration or a matched pair of start and end times establishes elapsed time. A measured interval under one second displays as **<1s**. If only the stop is known, the timeline marks its position and shows **Unknown**. Agent details explain missing timing. A later prompt starts a new interval.
+A native duration or a matched pair of start and end times establishes elapsed time. A measured interval under one second displays as **<1s**. A worker confirmed by assignment may have a stop but no timing evidence. Its timeline then shows **Unknown**. Agent details explain missing timing. A later prompt starts a new interval.
 
 ## Recovering missed hooks
 
 A session can span many prompts. A confirmed end stops the timer. The next prompt reopens the agent. After five minutes without an event, the browser displays **Unknown** for an open agent and freezes its duration at the last observation. Long tools can be quiet. This display state never writes a completion or failure, and a new observation restores tracking.
 
-On a loopback server, event fetches trigger a check at most once every three seconds. Relay groups the last 1,000 records per provider and checks up to 24 recent agents per provider. A missing, locked or incompatible source can leave gaps. Each adapter looks up observed identifiers only. Hosted mode skips local recovery.
+On a loopback server, event fetches trigger a check at most once every three seconds. Relay groups the last 1,000 records per provider and checks up to 24 agents confirmed within those records. A missing, locked or incompatible source can leave gaps. Each adapter looks up observed identifiers only. Hosted mode skips local recovery.
 
 The shared recovery rules require a completion or interruption marker at least as recent as the latest event. When both sources supply a turn ID, they must agree. An earlier outcome takes precedence over a late idle notification. Updates use deterministic IDs and the regular validation, storage and browser notification path. The local event log survives restarts.
 

@@ -357,6 +357,49 @@ nav a.active:after {
 .metric:last-child .spark {
   width: 42%;
 }
+.unidentified {
+  margin-bottom: 20px;
+  font-size: 13px;
+}
+.sheet-body .unidentified {
+  margin-top: 16px;
+}
+.unidentified summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 16px;
+  color: #dce2eb;
+  font-weight: 600;
+}
+.unidentified summary::-webkit-details-marker {
+  display: none;
+}
+.unidentified[open] summary svg {
+  transform: rotate(90deg);
+}
+.unidentified > p {
+  padding: 0 16px 14px;
+}
+.unidentified .scroll {
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 0 16px;
+  overflow-wrap: anywhere;
+}
+.unidentified time {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.unidentified code,
+.session-row small {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
 .dashboard {
   display: grid;
   grid-template-columns: minmax(0, 2.38fr) minmax(310px, 1fr);

@@ -1,37 +1,10 @@
-import { expect, test as base } from '@playwright/test'
+import { expect } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
-import { createApp } from '../server/app.ts'
-import type { Host } from '../server/platform.ts'
 import { integrations } from '../server/registry.ts'
-
-type Relay = { host: Host; port: number; url: string }
-const test = base.extend<{ relay: Relay }>({
-  relay: async ({ page }, use) => {
-    const home = mkdtempSync(join(tmpdir(), 'relay-capture-'))
-    const host = { home, env: {}, platform: process.platform }
-    const server = createApp(':memory:', host)
-    server.listen(0, '127.0.0.1')
-    await once(server, 'listening')
-    try {
-      const address = server.address()
-      if (!address || typeof address === 'string') throw Error('Expected TCP socket')
-      const { port } = address
-      await use({ host, port, url: 'http://127.0.0.1:' + port })
-    } finally {
-      await page.goto('about:blank')
-      const closed = once(server, 'close')
-      server.close()
-      server.closeAllConnections()
-      await closed
-      rmSync(home, { recursive: true, force: true })
-    }
-  },
-})
+import { test, type Relay } from './relay-fixture.ts'
 
 // Use the flags installed in the tool's actual settings file, including the capture opt-in.
 async function promptHook({ host, port }: Relay, id: string, session: string, prompt: string) {

@@ -390,6 +390,18 @@ test('live monitor reports usage, missing stops and unknown activity across prov
   await hook('claude', 'SubagentStop', { agent_id: 'a352e006b80a50', duration_ms: 5100 })
   const children = page.locator('.agent.child')
   await expect(page.locator('.agent.root')).toHaveCount(1)
+  const unmatched = page.locator('.unidentified')
+  await expect(unmatched.locator('summary')).toContainText('3 events')
+  await expect(children).toHaveCount(0)
+  await unmatched.locator('summary').click()
+  await expect(unmatched).toContainText('a70301e80a154b6')
+  await expect(unmatched).toContainText('Reported duration <1s')
+  await expect(unmatched).toContainText('Reported duration 5s')
+  // Claude may send the dispatch result after the worker's stop.
+  for (const agentId of ['a70301e80a154b6', 'a9578c2df6b1a038c', 'a352e006b80a50']) {
+    await hook('claude', 'PostToolUse', { tool_name: 'Agent', tool_response: { agentId } })
+  }
+  await expect(unmatched).toHaveCount(0)
   await expect(children).toHaveCount(3)
   await expect(children.locator('.label')).toHaveText(['Unknown', '<1s', '5s'])
   await children.first().click()

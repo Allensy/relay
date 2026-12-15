@@ -75,6 +75,7 @@ export function lifecycle(
     return [
       {
         ...e,
+        unlinked: true,
         message: [event, str(input.agent_type), str(input.status), prompt]
           .filter(Boolean)
           .join(' · ')
