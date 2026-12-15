@@ -419,10 +419,6 @@ nav a.active:after {
   padding: 0 16px;
   overflow-wrap: anywhere;
 }
-.unidentified time {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
 .unidentified code,
 .session-row small {
   display: block;
@@ -1097,6 +1093,8 @@ h3 span {
   padding: 14px 0;
 }
 .event time {
+  flex-shrink: 0;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 12px;
 }
