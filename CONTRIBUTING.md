@@ -1,4 +1,4 @@
-# Contributing to Relay
+# Contributing to Subagent Radar
 
 Start with the [quick start](README.md#quick-start) and the [code of conduct](CODE_OF_CONDUCT.md). Reproduce any issue with a temporary project or synthetic events. Never post a real transcript, settings file, database, or backup. For a potential vulnerability, follow [SECURITY.md](SECURITY.md).
 
