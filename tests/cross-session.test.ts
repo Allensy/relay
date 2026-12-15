@@ -186,7 +186,10 @@ test('each hook adapter preserves native session links from dispatch to local co
       { hook_event_name: 'post_llm_call', session_id: explore },
     ],
   }
-  assert.deepEqual(Object.keys(cases).sort(), integrations.ids.slice().sort())
+  assert.deepEqual(
+    Object.keys(cases).sort(),
+    integrations.ids.filter((id) => id !== 'gemini').sort(),
+  )
   for (const [name, inputs] of Object.entries(cases)) {
     const events = inputs
       .flatMap((input) => integrations.fromHook(name, { ...input }))

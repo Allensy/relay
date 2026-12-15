@@ -2,7 +2,7 @@
 
 ## Report a concern
 
-Check the [Security tab](https://github.com/Allensy/relay/security) for **Report a vulnerability**. If the button is unavailable, open a [new issue](https://github.com/Allensy/relay/issues/new) titled “Private reporting channel requested” with no technical details. Wait for the maintainer to provide a private channel before sharing a report.
+Check the [Security tab](https://github.com/Allensy/subagent-radar/security) for **Report a vulnerability**. If the button is unavailable, open a [new issue](https://github.com/Allensy/subagent-radar/issues/new) titled “Private reporting channel requested” with no technical details. Wait for the maintainer to provide a private channel before sharing a report.
 
 In private, include the affected commit, operating system, Node.js version, and a minimal reproduction using fictional data. Remove credentials, local paths, prompts, and identifying details. If a credential has already been shared, revoke or rotate it immediately.
 

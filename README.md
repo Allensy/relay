@@ -2,23 +2,23 @@
 
 **See what your AI subagents are doing in one local timeline.** Follow an assignment from the parent agent to the worker, inspect its latest tool call, and see which tasks finished or failed.
 
-[![Checks](https://github.com/Allensy/relay/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Allensy/relay/actions/workflows/checks.yml) [![Node.js 24 or newer](https://img.shields.io/badge/Node.js-24%2B-317559)](https://nodejs.org/en/download) [![MIT license](https://img.shields.io/badge/license-MIT-42649a)](LICENSE)
+[![Checks](https://github.com/Allensy/subagent-radar/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/Allensy/subagent-radar/actions/workflows/checks.yml) [![Node.js 24 or newer](https://img.shields.io/badge/Node.js-24%2B-317559)](https://nodejs.org/en/download) [![MIT license](https://img.shields.io/badge/license-MIT-42649a)](LICENSE)
 
 [Quick start](#quick-start) · [Connect your tools](docs/setup.md) · [Architecture](docs/architecture.md) · [Event API](docs/events.md) · [Contribute](CONTRIBUTING.md)
 
-Relay works with **Claude Code, Codex, Hermes Agent, Cursor, and GitHub Copilot in VS Code**. Other tools can send events over HTTP. Each provider controls which events, identifiers, and task details are available.
+Relay works with **Claude Code, Codex, Hermes Agent, Gemini CLI, Cursor, and GitHub Copilot in VS Code**. Other tools can send events over HTTP. Each provider controls which events, identifiers, and task details are available.
 
 ![Relay demo timeline with parallel subagents, a failed security review, and a live activity feed](docs/monitor.png)
 
-*Demo data. The Gemini CLI example illustrates a custom event source.*
+*The screenshot shows demo data.*
 
 ## Quick start
 
 Use [Node.js 24 or newer](https://nodejs.org/en/download) on macOS, Windows, or Linux. From your development directory, such as `~/Dev`, run the following once.
 
 ```sh
-git clone https://github.com/Allensy/relay.git
-cd relay
+git clone https://github.com/Allensy/subagent-radar.git
+cd subagent-radar
 npm ci
 npm run build
 npm start

@@ -13,7 +13,7 @@ const base: AgentEvent = {
   kind: 'completed',
   at: 5000,
 }
-for (const { id, name } of integrations.catalog) {
+for (const { id, name } of integrations.catalog.filter((tool) => tool.id !== 'gemini')) {
   test(
     name + ' counts one worker and separates unmatched stops even with a role or duration',
     () => {

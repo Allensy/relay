@@ -1,13 +1,13 @@
 {
   "name": "relay-agent-monitor",
   "version": "0.1.0",
-  "description": "A local dashboard for AI subagents. Follow assignments, tool calls, and handoffs across Claude Code, Codex, Hermes Agent, Cursor, and GitHub Copilot.",
+  "description": "A local dashboard for AI subagents. Follow assignments, tool calls, and handoffs across Claude Code, Codex, Hermes Agent, Gemini CLI, Cursor, and GitHub Copilot.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Allensy/relay.git"
+    "url": "git+https://github.com/Allensy/subagent-radar.git"
   },
-  "bugs": "https://github.com/Allensy/relay/issues",
-  "homepage": "https://github.com/Allensy/relay#readme",
+  "bugs": "https://github.com/Allensy/subagent-radar/issues",
+  "homepage": "https://github.com/Allensy/subagent-radar#readme",
   "private": true,
   "type": "module",
   "engines": {

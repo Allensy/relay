@@ -13,6 +13,7 @@ export function currentHost(): Host {
 
 export interface Detection {
   path: string
+  userHome?: string
   home?: string
   commands: Record<string, string>
   app?: { mac: string; windows: string; exe: string; label?: string }
@@ -23,10 +24,11 @@ export function settingsPath(provider: Detection, host: Host) {
   const { env, home, platform } = host
   const path = platform === 'win32' ? win32 : posix
   const { join } = path
+  const userHome = provider.userHome && env[provider.userHome]
   const override = provider.home && env[provider.home]
   return override && path.isAbsolute(override)
     ? join(override, ...provider.path.split('/').slice(1))
-    : join(home, provider.path)
+    : join(userHome && path.isAbsolute(userHome) ? userHome : home, provider.path)
 }
 export function locate(provider: Detection, host: Host, exists = existsSync) {
   const file = settingsPath(provider, host)

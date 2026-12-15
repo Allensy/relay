@@ -1,6 +1,7 @@
 // Shared HTTP types. Host-specific paths, settings and hook code stay on the server.
 // Stable tool keys used in persisted events and the adapter catalog.
 export const providers = {
+  gemini: 'Gemini CLI',
   claude: 'Claude Code',
   codex: 'Codex',
   cursor: 'Cursor',

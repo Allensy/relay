@@ -115,7 +115,7 @@ export function createIntegrations(adapters: readonly Adapter[]) {
     return get(id).normalize(input, capture, capture ? task : undefined)
   }
   async function ingest(id: string, input: Input, capture: boolean) {
-    const { transcript, snapshot } = get(id)
+    const { transcript, snapshot, recordingEvents } = get(id)
     const file = capture && transcript?.path(input)
     const prompt = file && transcript ? await firstTask(file, transcript.task) : undefined
     const events = fromHook(id, input, capture, prompt)
@@ -137,6 +137,7 @@ export function createIntegrations(adapters: readonly Adapter[]) {
         }
       }
     }
+    if (event && recordingEvents) return recordingEvents(input, event, capture)
     return events
   }
   async function recover(host: Host, recent: (tool: string) => AgentEvent[]) {

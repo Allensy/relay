@@ -77,3 +77,7 @@ Acceptance requires switching on capture for one integration without closing the
 3. Reproduce one root, one worker and two unmatched stops with all five adapters. Verify two counted agents and two separate events, late evidence, missing IDs, linked sessions, filters and persistence. Cover custom senders and Codex streams. Run the Node, Chromium, build, format and package checks.
 
 This supersedes the earlier requirement to display every stop as a child.
+
+## Gemini CLI
+
+Register Gemini with shared detection, setup and capture controls. Translate native turn and tool hooks. Use session-matched JSONL recordings for usage and require explicit subagent metadata for child identity. Verify setup through the dashboard and bridge, replay updated records, and check that disabled capture, unrelated recordings and ordinary tools produce no extra text or agents.

@@ -268,7 +268,7 @@ test('one shared setup guide covers a server-supplied catalog on desktop and mob
   })
   await page.goto('/#Integrations')
   await expect(page.getByRole('button', { name: 'Setup guide' })).toHaveCount(1)
-  await expect(page.locator('.activation')).toHaveCount(6)
+  await expect(page.locator('.activation')).toHaveCount(7)
   await expect(page.getByText('Enable example events.')).toBeVisible()
   await expect(page.locator('.activation').filter({ hasText: 'hermes chat' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Connect Example' })).toHaveCount(0)

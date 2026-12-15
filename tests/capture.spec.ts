@@ -9,6 +9,7 @@ import { test, type Relay } from './relay-fixture.ts'
 // Use the flags installed in the tool's actual settings file, including the capture opt-in.
 async function promptHook({ host, port }: Relay, id: string, session: string, prompt: string) {
   const event = {
+    gemini: 'BeforeAgent',
     codex: 'UserPromptSubmit',
     claude: 'UserPromptSubmit',
     cursor: 'beforeSubmitPrompt',

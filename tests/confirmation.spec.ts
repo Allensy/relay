@@ -26,9 +26,11 @@ test('only confirmed workers enter counts, usage, feed, timeline and session det
     }
   }
   await page.goto(relay.url + '/#Monitor')
-  await expect(page.locator('.agent')).toHaveCount(10)
+  await expect(page.locator('.agent')).toHaveCount(integrations.catalog.length * 2)
   const unmatched = page.locator('main .unidentified')
-  await expect(unmatched.locator('summary')).toContainText('10 events')
+  await expect(unmatched.locator('summary')).toContainText(
+    integrations.catalog.length * 2 + ' events',
+  )
   await unmatched.locator('summary').click()
   for (const { name } of integrations.catalog) {
     await page.getByLabel('Filter tools').selectOption(name)
@@ -51,11 +53,13 @@ test('only confirmed workers enter counts, usage, feed, timeline and session det
   await page.getByTitle('List view').click()
   await expect(page.locator('.agent')).toHaveCount(2)
   await page.getByRole('link', { name: 'Sessions' }).click()
-  await expect(page.locator('.session-row')).toHaveCount(5)
-  await expect(page.locator('.session-row').filter({ hasText: '2 agents' })).toHaveCount(5)
+  await expect(page.locator('.session-row')).toHaveCount(integrations.catalog.length)
+  await expect(page.locator('.session-row').filter({ hasText: '2 agents' })).toHaveCount(
+    integrations.catalog.length,
+  )
   await expect(
     page.locator('.session-row').filter({ hasText: '2 unidentified events' }),
-  ).toHaveCount(5)
+  ).toHaveCount(integrations.catalog.length)
 })
 
 test('unmatched history is accessible on its own and replays exactly once on a late assignment', async ({

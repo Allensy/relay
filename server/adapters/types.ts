@@ -21,6 +21,7 @@ export interface Adapter {
   detection: Detection
   configure: Configure
   normalize: (input: Input, capture: boolean, prompt?: string) => AgentEvent[]
+  recordingEvents?: (input: Input, event: AgentEvent, capture: boolean) => Promise<AgentEvent[]>
   recover?: (home: string, host: Host, agents: Agent[]) => Promise<AgentEvent[]>
   snapshot?: (input: Input) => Promise<Snapshot | undefined>
   transcript?: {
