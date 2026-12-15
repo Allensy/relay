@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { join } from 'node:path'
 
 test('monitor, inspect, search, filter and navigate sessions at desktop and mobile widths', async ({
   page,
@@ -59,7 +60,7 @@ test('monitor, inspect, search, filter and navigate sessions at desktop and mobi
   await page.getByTitle('Close', { exact: true }).click()
   await page.getByRole('link', { name: 'Integrations' }).click()
   await page.getByRole('button', { name: 'Connect Hermes Agent' }).click()
-  await expect(dialog).toContainText('.hermes/config.yaml')
+  await expect(dialog).toContainText(join('.hermes', 'config.yaml'))
   await expect(dialog.getByRole('checkbox')).not.toBeChecked()
   await dialog.getByRole('checkbox').check()
   await dialog.getByText('Install hooks').click()

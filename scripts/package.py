@@ -36,7 +36,7 @@ print(OUT)
 # settings backups and local environment files.
 source = OUT.with_name("relay-source.zip")
 entries = [
-    ".prettierrc", ".gitignore", "index.html", "tsconfig.json", "playwright.config.ts",
+    ".prettierrc", ".gitignore", ".gitattributes", "index.html", "tsconfig.json", "playwright.config.ts",
     "package.json", "package-lock.json", "LICENSE", "README.md", "START.txt",
     "Start Relay.command", "Start Relay.cmd",
 ]
