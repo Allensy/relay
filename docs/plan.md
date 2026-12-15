@@ -53,3 +53,11 @@ Acceptance requires every built-in adapter to handle reported usage, missed term
 3. Separate lifetime counters from usage within the selected range. Establish a baseline from provider records when possible and disclose gaps.
 
 Acceptance requires a stop-only child to appear under its observed root, a short run to show a measured interval or unknown duration, and a resumed session to exclude earlier usage. Verify each integration with fixtures, replay mixed sessions through the browser and run repository and packaging checks.
+
+## Cross-session delegation
+
+1. Capture the split Copilot timeline as a regression before changing projection. Exercise the five built-in adapters, Codex streams and the custom event API.
+2. Resolve explicit agent and session links before replay. Recover an unlinked worker only with unambiguous evidence. Keep independent roots and conflicting identities separate. Use the same projection in recovery and the browser.
+3. Preserve nested ownership, terminal outcomes and usage through delayed events, replay and restarts. Keep the raw event log intact.
+
+Acceptance requires the five-row example to become one root with two children, one failed and one completed, with no running rows. Verify with negative cases for ID reuse, missing links and cycles, a browser test through the bridge, local CLI fixtures where available, and repository and CI checks.

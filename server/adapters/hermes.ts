@@ -46,7 +46,8 @@ export const hermes: Adapter = {
 }
 function hermesEvents(raw: Input, capture: boolean): AgentEvent[] {
   const extra = object(raw.extra)
-  const session = str(raw.session_id) ?? str(extra.parent_session_id)
+  const caller = str(extra.parent_session_id ?? raw.parent_session_id)
+  const session = str(raw.session_id) ?? caller
   if (!session) return []
   const child = str(extra.child_session_id) ?? str(extra.child_subagent_id)
   const event = raw.hook_event_name
@@ -64,7 +65,8 @@ function hermesEvents(raw: Input, capture: boolean): AgentEvent[] {
   if (event === 'subagent_start' || event === 'subagent_stop') {
     if (!child) return [{ ...e, message: 'Unlinked subagent event · ' + event }]
     e.childSessionId = child
-    e.parentId = session
+    e.parentId = caller ?? session
+    if (!str(extra.conversation_id)) e.sessionId = e.parentId
     e.name = str(extra.child_role)
     if (event === 'subagent_start')
       return [
@@ -78,6 +80,11 @@ function hermesEvents(raw: Input, capture: boolean): AgentEvent[] {
         message: (capture ? str(extra.child_summary, 32000) : undefined) ?? str(extra.child_status),
       },
     ]
+  }
+  if (caller && caller !== session) {
+    e.parentId = caller
+    e.childSessionId = session
+    e.sessionId = str(extra.conversation_id) ?? caller
   }
   if (event === 'post_api_request') {
     const tokens = usage(extra.usage)

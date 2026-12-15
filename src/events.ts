@@ -1,10 +1,4 @@
-import { providers } from './integrations.ts'
-
-const nativeTools = new Set(Object.values(providers))
-function nativeRoot(tool: string, sessionId: string) {
-  if (!nativeTools.has(tool)) return
-  return tool === providers.hermes ? sessionId : 'main'
-}
+import { identities, nativeRoot } from './identity.ts'
 
 export const kinds = ['started', 'activity', 'assigned', 'completed', 'failed'] as const
 export type EventKind = (typeof kinds)[number]
@@ -141,7 +135,7 @@ interface Counter {
 // attributable increments to the events that drive the monitor.
 function account(agent: Agent, e: AgentEvent, counter: Counter) {
   const before = Math.max(counter.requests, counter.growth)
-  const native = nativeTools.has(e.tool)
+  const native = nativeRoot(e.tool, e.sessionId) !== undefined
   if (e.tokens !== undefined) counter.requests += e.tokens
   if (e.tokenTotal !== undefined) {
     const baseline = native && e.kind === 'started' ? e.tokenTotal : e.tokenBaseline
@@ -171,26 +165,11 @@ export function projectEvents(events: AgentEvent[]): Session[] {
   const sessions = new Map<string, Session>()
   const agents = new Map<string, Agent>()
   const counters = new Map<Agent, Counter>()
-  // Some tools give delegated agents independent sessions. Resolve links
-  // before ordering events so a late dispatch can join earlier tool calls.
-  const parents = new Map<string, Map<string, string>>()
-  for (const e of events) {
-    if (!e.childSessionId || e.childSessionId === e.sessionId) continue
-    if (!parents.has(e.tool)) parents.set(e.tool, new Map())
-    parents.get(e.tool)!.set(e.childSessionId, e.sessionId)
-  }
+  const closedByCaller = new Set<Agent>()
+  const resolve = identities(events)
   for (const record of events.toSorted((a, b) => a.at - b.at)) {
-    const links = parents.get(record.tool)
-    let e = record
-    if (links?.has(record.sessionId)) {
-      let root = record.sessionId
-      const seen = new Set<string>()
-      while (links.has(root) && !seen.has(root)) {
-        seen.add(root)
-        root = links.get(root)!
-      }
-      if (!seen.has(root)) e = { ...record, sessionId: root }
-    }
+    const { event, secondary } = resolve(record)
+    let e = event
     const sessionKey = JSON.stringify([e.tool, e.sessionId])
     const key = JSON.stringify([e.tool, e.sessionId, e.agentId])
     let session = sessions.get(sessionKey)
@@ -224,14 +203,22 @@ export function projectEvents(events: AgentEvent[]): Session[] {
       agents.set(key, agent)
       session.agents.push(agent)
     }
+    // A late worker-local echo cannot reopen or replace the caller's
+    // recorded outcome. A new dispatch from the caller still reopens it.
+    if (secondary && closedByCaller.has(agent)) {
+      if (e.kind === 'started')
+        e = { ...e, kind: 'assigned', tokenTotal: undefined, tokenBaseline: undefined }
+      if (e.kind === 'completed' || e.kind === 'failed') e = { ...e, fallback: true }
+    }
     // An idle notification or a delayed session close is only a fallback.
     // Preserve an existing outcome and never apply it to another prompt.
     if (e.fallback) {
       const activeTurn = agent.events.findLast((event) => event.kind === 'started')?.turnId
       if (activeTurn && e.turnId && activeTurn !== e.turnId) continue
       if (agent.end !== undefined) {
-        if (e.tokenTotal === undefined || e.tokenTotal <= agent.tokens) continue
-        e = { ...e, kind: 'activity', message: 'Token usage updated' }
+        if (e.tokens === undefined && (e.tokenTotal === undefined || e.tokenTotal <= agent.tokens))
+          continue
+        e = { ...e, kind: 'activity', durationMs: undefined, message: 'Token usage updated' }
       }
     }
     if (e.tokens !== undefined || e.tokenTotal !== undefined) {
@@ -255,15 +242,18 @@ export function projectEvents(events: AgentEvent[]): Session[] {
       if (agent.end !== undefined) {
         agent.instructions = e.instructions
       }
+      closedByCaller.delete(agent)
       agent.end = undefined
       agent.status = 'running'
       agent.progress = undefined
     }
     if (e.progress !== undefined) agent.progress = e.progress
     if (e.kind === 'completed' || e.kind === 'failed') {
+      if (!secondary) closedByCaller.add(agent)
       agent.status = e.kind
       agent.end = e.at
       if (e.kind === 'completed') agent.progress = 100
+      else if (agent.progress === 100) agent.progress = undefined
     }
     if (agent.end !== undefined && e.durationMs !== undefined && e.durationMs <= agent.end) {
       agent.start = agent.end - e.durationMs
@@ -275,10 +265,11 @@ export function projectEvents(events: AgentEvent[]): Session[] {
   for (const session of sessions.values()) {
     const root = nativeRoot(session.tool, session.id)
     if (!root) continue
-    const hasRoot = session.agents.some((a) => a.id === root)
+    const ids = new Set(session.agents.map((a) => a.id))
+    const hasRoot = ids.has(root)
     for (const agent of session.agents) {
       if (agent.id === root) continue
-      if (!agent.parentId && hasRoot) agent.parentId = root
+      if (hasRoot && (!agent.parentId || !ids.has(agent.parentId))) agent.parentId = root
       if (agent.parentId && agent.name === agent.id) agent.name = 'Subagent'
     }
   }

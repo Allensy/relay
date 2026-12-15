@@ -104,6 +104,7 @@ export function codexStream(capture: boolean, project: string) {
             ...e,
             kind,
             parentId: spawn ? sender : undefined,
+            childSessionId: spawn ? id : undefined,
             instructions: text(item.prompt),
             action: item.tool,
           })

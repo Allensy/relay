@@ -38,7 +38,12 @@ export const codex: Adapter = {
         return str(message.message, 32000)
     },
   },
-  normalize: (input, capture, transcript) => lifecycle(name, input, capture, transcript),
+  normalize(input, capture, transcript) {
+    // The Codex worker ID is its thread ID.
+    if (input.hook_event_name === 'SubagentStart' || input.hook_event_name === 'SubagentStop')
+      input = { ...input, child_session_id: input.child_session_id ?? input.agent_id }
+    return lifecycle(name, input, capture, transcript)
+  },
   recover: recoverCodex,
   snapshot: codexSnapshot,
   stream: codexStream,

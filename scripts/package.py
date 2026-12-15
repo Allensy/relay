@@ -14,7 +14,7 @@ project_files = [
 
 files = project_files + [
     "docs/setup.md", "docs/events.md", "docs/architecture.md", "public/mark.svg",
-    "docs/monitor.png", "docs/task.png", "src/events.ts", "src/integrations.ts",
+    "docs/monitor.png", "docs/task.png", "src/events.ts", "src/identity.ts", "src/integrations.ts",
     "node_modules/yaml/package.json", "node_modules/yaml/LICENSE",
     "docs/lobe-icons-LICENSE",
 ]

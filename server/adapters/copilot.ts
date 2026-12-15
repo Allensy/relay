@@ -58,6 +58,8 @@ export const copilot: Adapter = {
         hook_event_name: events[String(raw.hook_event_name)] ?? raw.hook_event_name,
         status: raw.status ?? raw.reason ?? raw.stopReason ?? raw.stop_reason,
         session_id: raw.sessionId ?? raw.session_id,
+        parent_session_id: raw.parentSessionId ?? raw.parent_session_id,
+        child_session_id: raw.childSessionId ?? raw.child_session_id,
         agent_id: raw.agentId ?? raw.agent_id,
         agent_type: raw.agentName ?? raw.agentType ?? raw.agent_type,
         parent_agent_id: raw.parentAgentId ?? raw.parent_agent_id ?? 'main',

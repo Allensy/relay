@@ -11,7 +11,10 @@ flowchart LR
   Bridge -->|POST events| API[Local HTTP server]
   Custom[Custom sender] -->|POST events| API
   API <-->|Append and read| Store[(SQLite event log)]
-  API -->|Fetch events by cursor| Projection[Session and agent history]
+  API -->|Fetch events by cursor| Links[Resolve worker and session IDs]
+  Setup -->|Recent provider events| Links
+  Links -->|Replay by time| Projection[Session and agent history]
+  Projection -->|One candidate per worker| Recovery
   Projection -->|Resolve parents and elapsed time| UI[React monitor]
   Projection -->|Usage increments| Window[Selected time range]
   Window -->|Card, trend and agent counts| UI
@@ -33,6 +36,7 @@ flowchart LR
 | [`server/adapters/`](../server/adapters) | Define detection rules and hook formats, translate tool-specific payloads, and attach optional transcript metadata. |
 | [`server/recovery.ts`](../server/recovery.ts) | Select recently observed agents, match turn evidence and produce idempotent updates. |
 | [`server/platform.ts`](../server/platform.ts) and [`server/settings.ts`](../server/settings.ts) | Resolve paths for the server host and preserve unrelated settings during hook installation, updates, and removal. |
+| [`src/identity.ts`](../src/identity.ts) | Resolve session ownership and translate each child session's local root into its worker ID. The monitor and recovery share this logic. |
 | [`src/useStream.ts`](../src/useStream.ts) and [`src/events.ts`](../src/events.ts) | Fetch new events by cursor, group events into sessions and agents, and reconstruct state before rendering. |
 
 ## From hook to timeline
@@ -44,6 +48,12 @@ After an insert, the server notifies connected browsers. The browser fetches pag
 ### Hierarchy and timing
 
 Relay resolves child sessions before ordering events. A nested dispatch takes precedence over a default link to the main agent. For built-in integrations, a child without a parent link appears under the observed root of the same session. Hermes uses its session ID as the root. The other adapters use `main`. A missing root never creates a synthetic agent. Custom senders can have multiple independent roots. Search and time filters preserve the depth of each matching row.
+
+For example, Copilot CLI can report a worker's delegation in session A, then send its prompt under session B with worker ID B and parent ID A. Relay resolves B under A and translates A to the main agent. In tools where B has its own local `main`, Relay maps that local root to the delegated worker. A nested worker in B keeps the delegated worker as its parent.
+
+- An explicit `childSessionId` identifies the worker's session. The resolver follows chains within one tool. Conflicting declarations and cycles stay separate.
+- For built-in tools, Relay can also recognize a worker session by a full session ID matching the worker ID and a known caller. A session containing only one worker can join a unique caller by matching both the worker and parent IDs. A project name, role or displayed ID suffix never establishes ownership.
+- The dashboard rebuilds the links as event pages arrive. The stored events remain intact. When the caller records an outcome, delayed worker activity cannot reopen it or overwrite the result. A new dispatch by the caller can restart the worker. Missing outcome evidence still follows the inactivity rule below.
 
 A native duration or a matched pair of start and end times establishes elapsed time. A measured interval under one second displays as **<1s**. If only the stop is known, the timeline marks its position and shows **Unknown**. Agent details explain missing timing. A later prompt starts a new interval.
 

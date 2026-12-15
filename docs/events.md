@@ -54,6 +54,8 @@ send_relay_event '{"id":"5","tool":"Worker","sessionId":"build-31","agentId":"le
 | `tokenBaseline` | Optional counter value before this turn. Requires `tokenTotal` and must be between zero and that total. Use this to exclude earlier work on a resumed session. |
 | `tokenTotal` | Optional cumulative token count for this agent. Use a nonnegative safe integer and omit `tokens` on the same event. For a single agent, consistently send either increments or cumulative totals. |
 
+When a worker runs in its own session, send `childSessionId` on the **worker's** event in the caller session. For example, a worker with `agentId: "test"` and `parentId: "lead"` in `build-31` can declare `childSessionId: "check-42"`. Its events in `check-42` can use `test` or the local root `main`. A nested worker there with `parentId: "main"` appears under `test`. Each child session should have a single owner within its tool. Custom tools need explicit links to join sessions.
+
 Use a new agent ID per independently tracked task. A new `started` event for a finished agent reopens the same row. Previous messages remain in its history. An `activity` event cannot reopen a completed task. Events are applied by timestamp with receive order breaking ties.
 
 Text fields are nonempty strings up to 200 characters, except `instructions` and `message` which accept up to 32,000 each. The maximum body size is 256 KiB. Unknown fields are discarded. Custom senders must omit or redact any sensitive content themselves.

@@ -41,9 +41,11 @@ export function lifecycle(
   capture: boolean,
   transcript?: string,
 ): AgentEvent[] {
-  const sessionId = str(input.session_id)
-  if (!sessionId) throw Error('Missing session_id')
+  const source = str(input.session_id)
   const agentId = str(input.agent_id) || 'main'
+  const caller = agentId !== 'main' ? str(input.parent_session_id) : undefined
+  const sessionId = caller ?? source
+  if (!sessionId) throw Error('Missing session_id')
   const event = input.hook_event_name
   const toolName = str(input.tool_name)
   const callId = str(input.tool_use_id)
@@ -80,7 +82,11 @@ export function lifecycle(
       },
     ]
   }
-  if (agentId !== 'main') e.parentId = str(input.parent_agent_id)
+  if (agentId !== 'main') {
+    e.parentId = str(input.parent_agent_id)
+    const child = str(input.child_session_id) ?? (caller ? source : undefined)
+    if (child && child !== sessionId) e.childSessionId = child
+  }
   switch (event) {
     case 'UserPromptSubmit':
     case 'SubagentStart':
@@ -152,6 +158,9 @@ export function lifecycle(
               kind: 'assigned',
               durationMs: elapsed(response.totalDurationMs),
               agentId: child,
+              childSessionId:
+                str(response.child_session_id ?? response.childSessionId) ??
+                (toolName === 'spawn_agent' ? child : undefined),
               turnId: undefined,
               parentId: agentId,
               instructions: text(args.prompt) ?? text(args.message) ?? text(response.prompt),
